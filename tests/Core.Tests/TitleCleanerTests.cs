@@ -23,6 +23,10 @@ public class TitleCleanerTests
     [InlineData("A - B [official video]", "A - B")]
     [InlineData("A - B (Live at Wembley)", "A - B (Live at Wembley)")]
     [InlineData("1234 - 5678", "1234 - 5678")]
+    [InlineData("ARTIST - SONG (ACOUSTIC VERSION)", "Artist - Song (Acoustic Version)")]
+    [InlineData("ARTIST - SONG (FEAT. OTHER)", "Artist - Song (feat. Other)")]
+    [InlineData("ARTIST - \"HELLO\"", "Artist - \"Hello\"")]
+    [InlineData("Artist - Song (Official Live Video)", "Artist - Song (Official Live Video)")]
     public void Clean_produces_expected_name(string raw, string expected) =>
         Assert.Equal(expected, TitleCleaner.Clean(raw));
 

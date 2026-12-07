@@ -10,7 +10,7 @@ public static partial class TitleCleaner
 {
     private static readonly string[] Separators = [" - ", " – ", " — "];
 
-    [GeneratedRegex(@"[\(\[]\s*(?:official\s+(?:live\s+)?(?:music\s+)?video|official\s+audio|music\s+video|lyrics?|lyric\s+video|visualizer|live|mv|hd|4k)\s*[\)\]]", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"[\(\[]\s*(?:official\s+live\s+music\s+video|official\s+music\s+video|official\s+video|official\s+audio|music\s+video|lyrics?|lyric\s+video|visualizer|live|mv|hd|4k)\s*[\)\]]", RegexOptions.IgnoreCase)]
     private static partial Regex NoiseGroup();
 
     [GeneratedRegex(@"\s+")]
@@ -63,12 +63,17 @@ public static partial class TitleCleaner
         foreach (var word in text.Split(' '))
         {
             if (builder.Length > 0) builder.Append(' ');
-            if (word.Equals("feat.", StringComparison.OrdinalIgnoreCase)) builder.Append("feat.");
-            else if (word.Equals("ft.", StringComparison.OrdinalIgnoreCase)) builder.Append("ft.");
-            else if (word.Length > 0)
+            var letter = 0;
+            while (letter < word.Length && !char.IsLetter(word[letter])) letter++;
+            builder.Append(word, 0, letter);
+
+            var rest = word[letter..];
+            if (rest.Equals("feat.", StringComparison.OrdinalIgnoreCase)) builder.Append("feat.");
+            else if (rest.Equals("ft.", StringComparison.OrdinalIgnoreCase)) builder.Append("ft.");
+            else if (rest.Length > 0)
             {
-                builder.Append(word[..1].ToUpper(CultureInfo.InvariantCulture));
-                builder.Append(word[1..].ToLower(CultureInfo.InvariantCulture));
+                builder.Append(rest[..1].ToUpper(CultureInfo.InvariantCulture));
+                builder.Append(rest[1..].ToLower(CultureInfo.InvariantCulture));
             }
         }
         return builder.ToString();
