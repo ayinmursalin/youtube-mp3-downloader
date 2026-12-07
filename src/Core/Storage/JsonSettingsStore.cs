@@ -44,18 +44,7 @@ public sealed class JsonSettingsStore(string filePath) : ISettingsStore
         o["theme"] = settings.Theme;
         Set(o, "last_update_check", settings.LastUpdateCheck?.ToString("O", CultureInfo.InvariantCulture));
 
-        var dir = Path.GetDirectoryName(Path.GetFullPath(filePath))!;
-        Directory.CreateDirectory(dir);
-        var tmp = Path.Combine(dir, Path.GetFileName(filePath) + "." + Guid.NewGuid().ToString("N") + ".tmp");
-        try
-        {
-            File.WriteAllText(tmp, o.ToJsonString(Indented));
-            File.Move(tmp, filePath, overwrite: true);
-        }
-        finally
-        {
-            if (File.Exists(tmp)) File.Delete(tmp);
-        }
+        AtomicFile.WriteAllText(filePath, o.ToJsonString(Indented));
     }
 
     private JsonObject ReadObject()
