@@ -5,7 +5,7 @@ if not exist tools\yt-dlp.exe (
     echo tools\yt-dlp.exe is missing. Download it from https://github.com/yt-dlp/yt-dlp/releases/latest
     exit /b 1
 )
-dotnet publish YouTubeMP3Downloader.csproj -c Release -o publish || goto :error
+dotnet publish src\App\YouTubeMP3Downloader.csproj -c Release -o publish || goto :error
 echo.
 echo Done: publish\YouTubeMP3Downloader.exe
 exit /b 0

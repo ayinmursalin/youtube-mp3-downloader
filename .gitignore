@@ -1,3 +1,6 @@
 bin/
 obj/
 publish/
+installer/ffmpeg/
+installer/output/
+ui-test-artifacts/

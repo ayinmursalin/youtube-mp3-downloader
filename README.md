@@ -30,15 +30,17 @@ Needs the .NET 10 SDK (`winget install Microsoft.DotNet.SDK.10`).
 Double-click `build.bat`, or run:
 
 ```
-dotnet publish YouTubeMP3Downloader.csproj -c Release -o publish
+dotnet publish src\App\YouTubeMP3Downloader.csproj -c Release -o publish
 ```
 
 ## Files
 
-- `MainWindow.xaml` / `MainWindow.xaml.cs`: the window and its logic
-- `App.xaml`: app-wide colours (the amber accent) and styles
-- `YtDlp.cs`: runs `yt-dlp.exe` (load video info, download and convert, update)
-- `Settings.cs`: saved choices
+- `src\App\MainWindow.xaml` / `MainWindow.xaml.cs`: the window and its logic
+- `src\App\App.xaml`: app-wide colours (the amber accent) and styles
+- `src\App\YtDlp.cs`: runs `yt-dlp.exe` (load video info, download and convert, update)
+- `src\App\Settings.cs`: saved choices
+- `src\Core`: UI-free logic (class library)
+- `tests\Core.Tests`: unit tests (`dotnet test YouTubeMP3Downloader.slnx`)
 - `tools\yt-dlp.exe`: official yt-dlp, copied next to the app when building
 
 ## Troubleshooting
