@@ -3,6 +3,7 @@ using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Mp3Downloader.Core.Links;
+using Mp3Downloader.Core.Naming;
 using Mp3Downloader.Core.Storage;
 using Mp3Downloader.Core.YtDlp;
 
@@ -43,7 +44,12 @@ public partial class BatchViewModel : ObservableObject, IDisposable
         _time = time;
         _fileExists = fileExists;
 
-        Kbps = settings.Load().Kbps;
+        var saved = settings.Load();
+        Kbps = saved.Kbps;
+        OpenFolder = saved.OpenFolder;
+        Folder = saved.Folder is { Length: > 0 } dir && Directory.Exists(dir)
+            ? dir
+            : Environment.GetFolderPath(Environment.SpecialFolder.MyMusic);
         AddRowCore();
     }
 
@@ -55,6 +61,17 @@ public partial class BatchViewModel : ObservableObject, IDisposable
 
     /// <summary>Set by the download queue; blocks list edits while it runs.</summary>
     [ObservableProperty] public partial bool IsBusy { get; set; }
+
+    [ObservableProperty] public partial string Folder { get; set; } = "";
+    [ObservableProperty] public partial bool OpenFolder { get; set; }
+
+    /// <summary>Set while yt-dlp updates itself; blocks starting a batch.</summary>
+    [ObservableProperty] public partial bool IsUpdating { get; set; }
+
+    [ObservableProperty] public partial string BatchStatusText { get; set; } = "";
+    [ObservableProperty] public partial Notice? CurrentNotice { get; set; }
+
+    private CancellationTokenSource? _batchCts;
 
     protected CancellationToken Token => _cts.Token;
 
@@ -71,7 +88,17 @@ public partial class BatchViewModel : ObservableObject, IDisposable
         RemoveRowCommand.NotifyCanExecuteChanged();
         ClearFinishedCommand.NotifyCanExecuteChanged();
         ChoosePlaylistSongsCommand.NotifyCanExecuteChanged();
+        DownloadAllCommand.NotifyCanExecuteChanged();
+        CancelCommand.NotifyCanExecuteChanged();
     }
+
+    partial void OnIsUpdatingChanged(bool value) => DownloadAllCommand.NotifyCanExecuteChanged();
+
+    private static bool IsRunnable(SongItemViewModel row) =>
+        row.State is SongState.Ready or SongState.Failed or SongState.Cancelled;
+
+    private bool CanDownload() => !IsBusy && !IsUpdating && Items.Any(IsRunnable);
+    private bool CanCancel() => IsBusy;
 
     private bool CanAdd() => !IsBusy && CanAddRow;
     private bool CanEdit() => !IsBusy;
@@ -117,6 +144,173 @@ public partial class BatchViewModel : ObservableObject, IDisposable
         {
             row.StatusText = "Couldn't load this playlist: " + ex.Message;
         }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanCancel))]
+    private void Cancel() => _batchCts?.Cancel();
+
+    [RelayCommand(CanExecute = nameof(CanDownload))]
+    private async Task DownloadAllAsync()
+    {
+        var rows = Items.Where(IsRunnable).ToList();
+        if (rows.Count == 0) return;
+
+        // 1. Two rows must not end up with the same file name.
+        var names = rows.ToDictionary(r => r, r => FileNames.Sanitize(r.FileName));
+        var clashing = rows
+            .GroupBy(r => names[r], StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Count() > 1)
+            .ToList();
+        foreach (var row in Items) row.HasNameConflict = false;
+        if (clashing.Count > 0)
+        {
+            foreach (var row in clashing.SelectMany(g => g)) row.HasNameConflict = true;
+            CurrentNotice = new Notice(NoticeKind.Warning, "Same file name",
+                $"Two songs would be saved as {clashing[0].Key}.mp3. Rename one.");
+            return;
+        }
+
+        // 2. The folder has to exist or be creatable.
+        string folder;
+        try
+        {
+            folder = Path.GetFullPath(Folder);
+            Directory.CreateDirectory(folder);
+        }
+        catch (Exception ex)
+        {
+            CurrentNotice = new Notice(NoticeKind.Error, $"Can't save to {Folder}", ex.Message);
+            return;
+        }
+
+        // 3. Never overwrite silently.
+        var existing = rows.Where(r => _fileExists(Path.Combine(folder, names[r] + ".mp3"))).ToList();
+        if (existing.Count > 0)
+        {
+            var choice = await _dialogs.AskReplaceAsync([.. existing.Select(r => names[r] + ".mp3")]);
+            if (choice == ConflictChoice.Cancel) return;
+            if (choice == ConflictChoice.Skip) rows.RemoveAll(existing.Contains);
+            if (rows.Count == 0) return;
+        }
+
+        // 4. Remember the choices.
+        try
+        {
+            Folder = folder;
+            _settings.Save(_settings.Load() with { Folder = folder, Kbps = Kbps });
+        }
+        catch (Exception)
+        {
+            // A settings file we can't write must not stop the downloads.
+        }
+
+        await RunBatchAsync(rows, names, folder);
+    }
+
+    private async Task RunBatchAsync(
+        List<SongItemViewModel> rows, Dictionary<SongItemViewModel, string> names, string folder)
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        _batchCts = cts;
+        IsBusy = true;
+        CurrentNotice = null;
+        foreach (var row in rows)
+        {
+            row.State = SongState.Waiting;
+            row.StatusText = "Waiting";
+        }
+
+        int saved = 0, failed = 0;
+        var cancelled = false;
+        string? lastSavedPath = null;
+        try
+        {
+            for (var i = 0; i < rows.Count; i++)
+            {
+                var row = rows[i];
+                var number = i + 1;
+                row.State = SongState.Downloading;
+                row.Percent = 0;
+                row.StatusText = "Downloading 0%";
+                BatchStatusText = $"Song {number} of {rows.Count}, downloading…";
+                var name = names[row];
+                row.FileName = name;
+                var request = new DownloadRequest(
+                    row.VideoId!, folder, name, Kbps, TitleCleaner.Split(name, row.Channel));
+                try
+                {
+                    var path = await _ytDlp.DownloadAsync(
+                        request, new UiProgress(this, row, number, rows.Count), cts.Token);
+                    row.State = SongState.Saved;
+                    row.SavedPath = path;
+                    row.Percent = 100;
+                    row.StatusText = "Saved";
+                    _history.Record(new HistoryEntry(row.VideoId!, row.Title, path, Kbps, _time.GetUtcNow()));
+                    row.RefreshHistory();
+                    lastSavedPath = path;
+                    saved++;
+                }
+                catch (OperationCanceledException)
+                {
+                    row.State = SongState.Cancelled;
+                    row.StatusText = "Cancelled";
+                    foreach (var rest in rows.Skip(i + 1))
+                    {
+                        rest.State = SongState.Ready;
+                        rest.StatusText = "Ready";
+                    }
+                    cancelled = true;
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    row.State = SongState.Failed;
+                    row.StatusText = "Failed: " + ex.Message;
+                    failed++;
+                }
+            }
+        }
+        finally
+        {
+            _batchCts = null;
+            IsBusy = false;
+        }
+
+        CurrentNotice = Summarize(saved, failed, cancelled, lastSavedPath);
+        BatchStatusText = CurrentNotice.Text;
+        if (OpenFolder && lastSavedPath is not null) _shell.ShowInFolder(lastSavedPath);
+    }
+
+    private Notice Summarize(int saved, int failed, bool cancelled, string? lastSavedPath)
+    {
+        if (cancelled)
+            return new Notice(NoticeKind.Info, "Cancelled", $"{saved} saved before cancelling.");
+        if (failed > 0)
+            return new Notice(NoticeKind.Warning, "Finished with errors",
+                $"{saved} saved, {failed} failed. Select Download all to retry.");
+        return new Notice(NoticeKind.Success, "Saved", $"{saved} saved.", "Show in folder",
+            () => _shell.ShowInFolder(lastSavedPath!));
+    }
+
+    /// <summary>Reports progress through the UI dispatcher; ignores reports that arrive after the row finished.</summary>
+    private sealed class UiProgress(BatchViewModel owner, SongItemViewModel row, int number, int total)
+        : IProgress<DownloadProgress>
+    {
+        public void Report(DownloadProgress value) => owner._ui.Post(() =>
+        {
+            if (row.State is not (SongState.Downloading or SongState.Converting)) return;
+            if (value.Converting)
+            {
+                row.State = SongState.Converting;
+                row.StatusText = "Converting…";
+                owner.BatchStatusText = $"Song {number} of {total}, converting…";
+            }
+            else
+            {
+                row.Percent = value.Percent;
+                row.StatusText = $"Downloading {value.Percent:0}%";
+            }
+        });
     }
 
     /// <summary>Called by the view after a paste, a typing pause or Enter.</summary>
@@ -263,5 +457,6 @@ public partial class BatchViewModel : ObservableObject, IDisposable
         FreeSlots = MaxSongs - InUse().Count();
         CanAddRow = Items.Count < MaxSongs;
         AddRowCommand.NotifyCanExecuteChanged();
+        DownloadAllCommand.NotifyCanExecuteChanged();
     }
 }

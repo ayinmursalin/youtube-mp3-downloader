@@ -23,3 +23,8 @@ public interface IShell
 {
     void ShowInFolder(string filePath);
 }
+
+public enum NoticeKind { Info, Success, Warning, Error }
+
+/// <summary>A message shown above the list, optionally with one action button.</summary>
+public sealed record Notice(NoticeKind Kind, string Title, string Text, string? ActionText = null, Action? Action = null);

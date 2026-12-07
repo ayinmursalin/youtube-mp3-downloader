@@ -16,7 +16,15 @@ public sealed class FakeDialogs : IDialogs
     public ConflictChoice ReplaceChoice { get; set; } = ConflictChoice.Replace;
     public bool ClearHistoryAnswer { get; set; } = true;
 
-    public Task<ConflictChoice> AskReplaceAsync(IReadOnlyList<string> fileNames) => Task.FromResult(ReplaceChoice);
+    public int ReplaceCalls { get; private set; }
+    public IReadOnlyList<string> LastReplaceNames { get; private set; } = [];
+
+    public Task<ConflictChoice> AskReplaceAsync(IReadOnlyList<string> fileNames)
+    {
+        ReplaceCalls++;
+        LastReplaceNames = fileNames;
+        return Task.FromResult(ReplaceChoice);
+    }
 
     public Task<IReadOnlyList<PlaylistEntry>?> PickPlaylistSongsAsync(PlaylistPickerViewModel picker)
     {
