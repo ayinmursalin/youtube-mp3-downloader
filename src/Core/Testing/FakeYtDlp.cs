@@ -59,9 +59,20 @@ public sealed class FakeYtDlp : IYtDlp
         return target;
     }
 
-    public Task<UpdateResult> UpdateAsync(CancellationToken ct)
+    /// <summary>When set, UpdateAsync throws a YtDlpException with this message.</summary>
+    public string? UpdateFailure { get; set; }
+
+    /// <summary>Awaited at the start of each update so a test can hold it open.</summary>
+    public Func<Task>? OnUpdate { get; set; }
+
+    public int UpdateCalls { get; private set; }
+
+    public async Task<UpdateResult> UpdateAsync(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        return Task.FromResult(NextUpdate);
+        UpdateCalls++;
+        if (OnUpdate is not null) await OnUpdate().WaitAsync(ct);
+        if (UpdateFailure is not null) throw new YtDlpException(UpdateFailure);
+        return NextUpdate;
     }
 }

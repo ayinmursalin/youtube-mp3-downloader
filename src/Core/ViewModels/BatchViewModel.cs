@@ -90,9 +90,86 @@ public partial class BatchViewModel : ObservableObject, IDisposable
         ChoosePlaylistSongsCommand.NotifyCanExecuteChanged();
         DownloadAllCommand.NotifyCanExecuteChanged();
         CancelCommand.NotifyCanExecuteChanged();
+        UpdateDownloaderCommand.NotifyCanExecuteChanged();
+        ClearHistoryCommand.NotifyCanExecuteChanged();
     }
 
-    partial void OnIsUpdatingChanged(bool value) => DownloadAllCommand.NotifyCanExecuteChanged();
+    partial void OnIsUpdatingChanged(bool value)
+    {
+        DownloadAllCommand.NotifyCanExecuteChanged();
+        UpdateDownloaderCommand.NotifyCanExecuteChanged();
+    }
+
+    private static readonly TimeSpan UpdateInterval = TimeSpan.FromDays(7);
+
+    /// <summary>Called once at startup: quietly updates yt-dlp when the last check is a week old.</summary>
+    public async Task StartupAsync()
+    {
+        var last = _settings.Load().LastUpdateCheck;
+        var due = last is null || _time.GetUtcNow() - last.Value >= UpdateInterval;
+        if (!due || IsBusy || IsUpdating) return;
+
+        var result = await RunUpdateAsync();
+        if (result is { Updated: true } updated)
+            CurrentNotice = new Notice(NoticeKind.Success, "Downloader updated", updated.Message);
+    }
+
+    private bool CanUpdate() => !IsBusy && !IsUpdating;
+
+    [RelayCommand(CanExecute = nameof(CanUpdate))]
+    private async Task UpdateDownloaderAsync()
+    {
+        try
+        {
+            var result = await RunUpdateAsync(rethrow: true);
+            if (result is null) return;
+            CurrentNotice = result.Updated
+                ? new Notice(NoticeKind.Success, "Downloader updated", result.Message)
+                : new Notice(NoticeKind.Info, "Downloader is up to date", result.Message);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            CurrentNotice = new Notice(NoticeKind.Error, "Couldn't update the downloader", ex.Message);
+        }
+    }
+
+    /// <summary>Runs yt-dlp's self-update with downloads blocked; null when it failed quietly or was cancelled.</summary>
+    private async Task<UpdateResult?> RunUpdateAsync(bool rethrow = false)
+    {
+        IsUpdating = true;
+        BatchStatusText = "Updating downloader…";
+        try
+        {
+            var result = await _ytDlp.UpdateAsync(Token);
+            _settings.Save(_settings.Load() with { LastUpdateCheck = _time.GetUtcNow() });
+            return result;
+        }
+        catch (OperationCanceledException)
+        {
+            return null;
+        }
+        catch (Exception) when (!rethrow)
+        {
+            return null;
+        }
+        finally
+        {
+            IsUpdating = false;
+            BatchStatusText = "";
+        }
+    }
+
+    private bool CanClearHistory() => !IsBusy;
+
+    [RelayCommand(CanExecute = nameof(CanClearHistory))]
+    private async Task ClearHistoryAsync()
+    {
+        if (!await _dialogs.ConfirmClearHistoryAsync()) return;
+        _history.Clear();
+        foreach (var row in Items) row.RefreshHistory();
+        CurrentNotice = new Notice(NoticeKind.Info, "Download history cleared",
+            "Songs are no longer marked as downloaded.");
+    }
 
     private static bool IsRunnable(SongItemViewModel row) =>
         row.State is SongState.Ready or SongState.Failed or SongState.Cancelled;
