@@ -21,6 +21,9 @@ public class YouTubeLinksTests
     [InlineData("https://youtube.com/watch?v=short", LinkKind.Invalid, null, null)]
     [InlineData("https://www.youtube.com/watch?v=short&list=PLabc123", LinkKind.Invalid, null, null)]
     [InlineData("https://notyoutube.com/watch?v=sDjaM7jRyn0", LinkKind.Invalid, null, null)]
+    [InlineData("https://www.youtube.com/watch?v=sDjaM7jRyn0%0A", LinkKind.Invalid, null, null)]
+    [InlineData("youtu.be/jNQXAC9IVRw?list=PLabc123", LinkKind.VideoInPlaylist, "jNQXAC9IVRw", "PLabc123")]
+    [InlineData("youtu.be/jNQXAC9IVRw?si=x&list=PLabc123", LinkKind.VideoInPlaylist, "jNQXAC9IVRw", "PLabc123")]
     public void Parse_classifies_links(string? input, LinkKind kind, string? videoId, string? playlistId)
     {
         var info = YouTubeLinks.Parse(input);
