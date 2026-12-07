@@ -1,27 +1,14 @@
-using System.Text.Json;
-using System.Text.RegularExpressions;
-
 namespace Mp3Downloader.Core.YtDlp;
 
 /// <summary>Runs yt-dlp.exe (and ffmpeg) as background processes.</summary>
-public sealed partial class YtDlpClient(string ytDlpExe, string? ffmpegDir, string workRoot) : IYtDlp
+public sealed class YtDlpClient(string ytDlpExe, string? ffmpegDir, string workRoot) : IYtDlp
 {
-    [GeneratedRegex(@"^[A-Za-z0-9_-]{11}\z")]
-    private static partial Regex VideoIdPattern();
-
     public async Task<VideoInfo> GetVideoAsync(string videoId, CancellationToken ct)
     {
         var result = await RunYtDlpAsync(YtDlpArgs.Video(videoId), null, ct);
         if (result.ExitCode != 0) throw new YtDlpException(ProcessRunner.CleanError(result.Stderr));
 
-        using var doc = ParseJson(result.Stdout);
-        var info = doc.RootElement;
-        return new VideoInfo(
-            Str(info, "id") ?? videoId,
-            Str(info, "title") ?? "audio",
-            Num(info, "duration"),
-            Str(info, "channel") ?? Str(info, "uploader"),
-            PickThumbnail(info) ?? Str(info, "thumbnail"));
+        return YtDlpJson.ParseVideo(result.Stdout, videoId);
     }
 
     public async Task<PlaylistInfo> GetPlaylistAsync(string playlistId, int maxEntries, CancellationToken ct)
@@ -29,27 +16,7 @@ public sealed partial class YtDlpClient(string ytDlpExe, string? ffmpegDir, stri
         var result = await RunYtDlpAsync(YtDlpArgs.Playlist(playlistId, maxEntries), null, ct);
         if (result.ExitCode != 0) throw new YtDlpException(ProcessRunner.CleanError(result.Stderr));
 
-        using var doc = ParseJson(result.Stdout);
-        var root = doc.RootElement;
-        var entries = new List<PlaylistEntry>();
-        if (root.TryGetProperty("entries", out var list) && list.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var e in list.EnumerateArray())
-            {
-                if (e.ValueKind != JsonValueKind.Object) continue;
-                var id = Str(e, "id");
-                if (id is null || !VideoIdPattern().IsMatch(id)) continue;
-                entries.Add(new PlaylistEntry(
-                    id,
-                    Str(e, "title") ?? "",
-                    Num(e, "duration"),
-                    PickThumbnail(e) ?? $"https://i.ytimg.com/vi/{id}/mqdefault.jpg"));
-            }
-        }
-
-        var truncated = entries.Count > maxEntries;
-        if (truncated) entries.RemoveRange(maxEntries, entries.Count - maxEntries);
-        return new PlaylistInfo(Str(root, "id") ?? playlistId, Str(root, "title"), entries, truncated);
+        return YtDlpJson.ParsePlaylist(result.Stdout, playlistId, maxEntries);
     }
 
     public async Task<string> DownloadAsync(
@@ -124,33 +91,5 @@ public sealed partial class YtDlpClient(string ytDlpExe, string? ffmpegDir, stri
             catch (IOException) { Thread.Sleep(100); }
             catch (UnauthorizedAccessException) { Thread.Sleep(100); }
         }
-    }
-
-    private static JsonDocument ParseJson(string json)
-    {
-        try { return JsonDocument.Parse(json); }
-        catch (JsonException) { throw new YtDlpException("yt-dlp returned data the app could not read."); }
-    }
-
-    private static string? Str(JsonElement e, string key) =>
-        e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
-
-    private static double? Num(JsonElement e, string key) =>
-        e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
-
-    /// <summary>
-    /// YouTube's default thumbnail is often WebP, which the image control may not decode.
-    /// Prefer "mqdefault.jpg": 320x180, exactly 16:9 (no black bars) and always present.
-    /// </summary>
-    private static string? PickThumbnail(JsonElement info)
-    {
-        if (!info.TryGetProperty("thumbnails", out var thumbs) || thumbs.ValueKind != JsonValueKind.Array)
-            return null;
-        var jpgs = thumbs.EnumerateArray()
-            .Select(t => t.ValueKind == JsonValueKind.Object ? Str(t, "url") : null)
-            .Where(u => u is not null && u.Split('?')[0].EndsWith(".jpg", StringComparison.OrdinalIgnoreCase))
-            .ToList();
-        return jpgs.FirstOrDefault(u => u!.Split('?')[0].EndsWith("/mqdefault.jpg", StringComparison.Ordinal))
-            ?? jpgs.LastOrDefault();
     }
 }
