@@ -102,6 +102,27 @@ public partial class SongItemViewModel : ObservableObject
         }
     }
 
+    /// <summary>Back to an empty row.</summary>
+    public void Clear()
+    {
+        Url = "";
+        ClearLoaded();
+        State = SongState.Empty;
+        StatusText = "";
+    }
+
+    public void MarkLoading(string text)
+    {
+        State = SongState.Loading;
+        StatusText = text;
+    }
+
+    public void MarkLoadFailed(string text)
+    {
+        State = SongState.LoadFailed;
+        StatusText = text;
+    }
+
     public void ApplyQuality(int kbps)
     {
         _kbps = kbps;
