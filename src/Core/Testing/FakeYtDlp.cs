@@ -1,0 +1,67 @@
+using Mp3Downloader.Core.YtDlp;
+
+namespace Mp3Downloader.Core.Testing;
+
+/// <summary>Deterministic IYtDlp for unit and UI tests: no network, no processes.</summary>
+public sealed class FakeYtDlp : IYtDlp
+{
+    public Dictionary<string, VideoInfo> Videos { get; } = [];
+    public Dictionary<string, PlaylistInfo> Playlists { get; } = [];
+
+    /// <summary>videoId to error message; fails both info and download.</summary>
+    public Dictionary<string, string> Failures { get; } = [];
+
+    /// <summary>Delay per progress step; zero means no waiting.</summary>
+    public TimeSpan StepDelay { get; set; }
+
+    /// <summary>Awaited at the start of each download so a test can hold it open.</summary>
+    public Func<DownloadRequest, Task>? OnDownload { get; set; }
+
+    public UpdateResult NextUpdate { get; set; } = new(false, "yt-dlp is up to date");
+
+    public Task<VideoInfo> GetVideoAsync(string videoId, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (Failures.TryGetValue(videoId, out var message)) throw new YtDlpException(message);
+        return Videos.TryGetValue(videoId, out var info)
+            ? Task.FromResult(info)
+            : throw new YtDlpException("Video unavailable");
+    }
+
+    public Task<PlaylistInfo> GetPlaylistAsync(string playlistId, int maxEntries, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        return Playlists.TryGetValue(playlistId, out var info)
+            ? Task.FromResult(info)
+            : throw new YtDlpException("Playlist unavailable");
+    }
+
+    public async Task<string> DownloadAsync(
+        DownloadRequest request, IProgress<DownloadProgress> progress, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (OnDownload is not null) await OnDownload(request).WaitAsync(ct);
+        if (Failures.TryGetValue(request.VideoId, out var message)) throw new YtDlpException(message);
+
+        foreach (var percent in new[] { 10.0, 40.0, 70.0, 100.0 })
+        {
+            if (StepDelay > TimeSpan.Zero) await Task.Delay(StepDelay, ct);
+            ct.ThrowIfCancellationRequested();
+            progress.Report(new DownloadProgress(percent, 1_000_000, Converting: false));
+        }
+        if (StepDelay > TimeSpan.Zero) await Task.Delay(StepDelay, ct);
+        ct.ThrowIfCancellationRequested();
+        progress.Report(new DownloadProgress(100, null, Converting: true));
+
+        Directory.CreateDirectory(request.DestinationFolder);
+        var target = Path.Combine(request.DestinationFolder, request.FileName + ".mp3");
+        await File.WriteAllBytesAsync(target, "ID3 placeholder"u8.ToArray(), ct);
+        return target;
+    }
+
+    public Task<UpdateResult> UpdateAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        return Task.FromResult(NextUpdate);
+    }
+}
