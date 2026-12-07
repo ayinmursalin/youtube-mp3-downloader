@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Application
+    x:Class="Mp3Downloader.App"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
+            </ResourceDictionary.MergedDictionaries>
+
+
+            <!--
+                App accent: "VU amber", the glow of a level meter on audio gear.
+                WinUI derives every accent brush (buttons, progress, radio dots, focus)
+                from these. Dark theme fills buttons with Light2 behind black text (12:1).
+            -->
+            <Color x:Key="SystemAccentColor">#E39B0B</Color>
+            <Color x:Key="SystemAccentColorLight1">#F0AE33</Color>
+            <Color x:Key="SystemAccentColorLight2">#F7C468</Color>
+            <Color x:Key="SystemAccentColorLight3">#FCDCA2</Color>
+            <Color x:Key="SystemAccentColorDark1">#9A6200</Color>
+            <Color x:Key="SystemAccentColorDark2">#754A00</Color>
+            <Color x:Key="SystemAccentColorDark3">#4F3200</Color>
+
+
+            <!-- The one raised surface in the window: the track you're about to save -->
+            <Style x:Key="TrackPanelStyle" TargetType="Grid">
+                <Setter Property="Background" Value="{ThemeResource LayerFillColorDefaultBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="{StaticResource OverlayCornerRadius}" />
+                <Setter Property="Padding" Value="12" />
+            </Style>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

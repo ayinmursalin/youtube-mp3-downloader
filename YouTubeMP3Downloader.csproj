@@ -1,0 +1,59 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <RootNamespace>Mp3Downloader</RootNamespace>
+    <AssemblyName>YouTubeMP3Downloader</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Platforms>x64</Platforms>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+
+    <!-- WinUI 3, unpackaged: a plain folder with an .exe, no installer, no runtime to install -->
+    <UseWinUI>true</UseWinUI>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SelfContained>true</SelfContained>
+
+    <!-- Only English UI resources: drops ~100 language folders from the output -->
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- Strip unused .NET / Windows SDK code from the published app -->
+    <PublishTrimmed>true</PublishTrimmed>
+
+    <!-- The published app lives in this folder; keep it out of the build -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);publish/**</DefaultItemExcludes>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Build-time checks for WinUI mistakes (not shipped with the app) -->
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools.WinUIAnalyzer" Version="0.8.0">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <!-- Only the Windows App SDK parts this app uses (the full package adds ~150 MB of AI/ML libraries) -->
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.0" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Foundation" Version="2.7.0" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.InteractiveExperiences" Version="2.7.0" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Base" Version="2.7.0" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Official yt-dlp.exe ships next to the app (it can update itself with "Update downloader") -->
+    <None Include="tools\yt-dlp.exe" Link="yt-dlp.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- "dotnet publish" leaves out the app's own compiled XAML (.xbf) and resources (.pri)
+       for unpackaged WinUI apps, which makes the published .exe crash on start. Copy them. -->
+  <Target Name="CopyXamlAssetsToPublish" AfterTargets="Publish">
+    <ItemGroup>
+      <_AppXamlAssets Include="$(OutDir)$(AssemblyName).pri" />
+      <_AppXamlAssets Include="$(OutDir)*.xbf" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_AppXamlAssets)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
+  </Target>
+
+</Project>

@@ -1,0 +1,14 @@
+@echo off
+rem Builds the app into publish\ (run YouTubeMP3Downloader.exe from there).
+cd /d "%~dp0"
+if not exist tools\yt-dlp.exe (
+    echo tools\yt-dlp.exe is missing. Download it from https://github.com/yt-dlp/yt-dlp/releases/latest
+    exit /b 1
+)
+dotnet publish YouTubeMP3Downloader.csproj -c Release -o publish || goto :error
+echo.
+echo Done: publish\YouTubeMP3Downloader.exe
+exit /b 0
+:error
+echo Build failed. Make sure the .NET 10 SDK is installed (winget install Microsoft.DotNet.SDK.10).
+exit /b 1
