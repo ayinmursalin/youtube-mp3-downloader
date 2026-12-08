@@ -3,6 +3,9 @@ name: Release
 # Pushing a tag like v1.2.0 builds the installer and publishes a GitHub release.
 # Running it by hand (Actions > Release > Run workflow) is a dry run: it builds everything and
 # uploads the files as a workflow artifact, but publishes nothing.
+#
+# Jobs: check (fast: tag, version and third-party pins) -> ci (the CI workflow, reused) ->
+# release (installer, source archives, publish). Nothing is published unless both pass.
 
 on:
   push:
@@ -10,7 +13,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
@@ -21,15 +24,13 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: true
 
 jobs:
-  release:
-    runs-on: windows-latest
-    timeout-minutes: 30
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
-
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: 10.0.x
 
       - name: Check version and pins
         id: version
@@ -56,13 +57,24 @@ jobs:
           "version=$version" >> $env:GITHUB_OUTPUT
           Write-Host "Version $version"
 
-      - name: Get yt-dlp
-        shell: pwsh
-        run: ./tools/get-yt-dlp.ps1
+  ci:
+    needs: check
+    uses: ./.github/workflows/ci.yml
 
-      - name: Unit tests
-        run: dotnet test YouTubeMP3Downloader.slnx -c Release
+  release:
+    needs: [check, ci]
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
 
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      # build.bat (run by build-installer.ps1) fetches the pinned yt-dlp.exe itself.
       - name: Build installer
         shell: pwsh
         run: ./installer/build-installer.ps1
@@ -76,7 +88,7 @@ jobs:
       - name: Collect release files
         shell: pwsh
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ needs.check.outputs.version }}
         run: |
           $dist = New-Item -ItemType Directory -Path dist -Force
           $installer = "installer/output/YouTubeMP3Downloader-Setup-$env:VERSION.exe"

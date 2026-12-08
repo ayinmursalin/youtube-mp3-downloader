@@ -97,9 +97,10 @@ Releases are built by GitHub Actions (`.github/workflows/release.yml`):
    ```
 
 The workflow checks that the tag matches `<Version>` and that `installer\THIRD-PARTY-NOTICES.txt`
-names the pinned yt-dlp and ffmpeg builds. It then runs the unit tests, builds the installer,
-downloads the matching yt-dlp and FFmpeg source code (`installer\get-sources.ps1`), and publishes
-a release with the installer, both source archives and `SHA256SUMS.txt`. A tag with a hyphen,
+names the pinned yt-dlp and ffmpeg builds, then runs the CI workflow (unit tests and app build).
+If both pass, it builds the installer, downloads the matching yt-dlp and FFmpeg source code
+(`installer\get-sources.ps1`), and publishes a release with the installer, both source archives
+and `SHA256SUMS.txt`. A tag with a hyphen,
 such as `v1.2.0-beta.1`, becomes a pre-release. Running the workflow by hand from the Actions tab
 is a dry run: it builds the same files as a downloadable artifact but publishes nothing.
 
