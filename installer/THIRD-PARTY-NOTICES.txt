@@ -69,7 +69,29 @@ FFmpeg (ffmpeg.exe, ffprobe.exe and the avcodec/avformat/avfilter/avutil/swresam
   The libraries' exact versions are those pinned by the BtbN build scripts at the release above.
 
 yt-dlp (yt-dlp.exe)
-  Licence:  The Unlicense (public domain dedication).
+  Licence:  GNU General Public License, version 3 or later (GPLv3+). yt-dlp's own source code is
+            released under the Unlicense (public domain dedication), but the official Windows
+            executable bundled here is built with PyInstaller and includes code from other projects
+            (the Python runtime and libraries such as OpenSSL and mutagen), among them GPL-licensed
+            code; as yt-dlp's README states, the combined work is licensed under GPLv3+.
+  Build:    The official yt-dlp.exe of release 2026.12.06, unmodified,
+            https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.06
+            (SHA-256 ac8abef21e2c2a6a341cff7969b05497aad40390b22beb5ab1bd1cdcf8792df5).
+  Licence files, in the "licenses" folder of the install folder:
+            GPL-3.0.txt                        the GNU GPL version 3
+            yt-dlp-LICENSE.txt                 the Unlicense, for yt-dlp's own code
+            yt-dlp-THIRD_PARTY_LICENSES.txt    the licences of the components bundled into the
+                                               yt-dlp executables, from the same release tag
+  Source:   The complete source for this release is the git tag 2026.12.06 at
+            https://github.com/yt-dlp/yt-dlp/tree/2026.12.06 (also yt-dlp.tar.gz on the release page).
+            Source for the bundled third-party components is available from those projects;
+            yt-dlp-THIRD_PARTY_LICENSES.txt says how to ask the yt-dlp maintainers for it.
+  Written offer: the corresponding source code for the yt-dlp.exe bundled with this installer is
+            available on request from whoever gave you this installer (the distributor), for at
+            least as long as they distribute it.
+  Updates:  The app lets yt-dlp update itself (about once a week, or from "Update downloader").
+            yt-dlp then replaces yt-dlp.exe with a newer official release from the same project,
+            under that release's licence terms; see https://github.com/yt-dlp/yt-dlp/releases.
   Project:  https://github.com/yt-dlp/yt-dlp
 
 .NET runtime and libraries

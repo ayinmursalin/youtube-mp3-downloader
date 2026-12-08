@@ -11,6 +11,11 @@ param([string]$SignCommand)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 
+# Always package a clean publish: anything left in publish\ from earlier (for example a GPL ffmpeg
+# copied into publish\ffmpeg by hand) would otherwise be packed into the installer.
+$publish = Join-Path $root 'publish'
+if (Test-Path -LiteralPath $publish) { Remove-Item -LiteralPath $publish -Recurse -Force }
+
 & cmd.exe /c "`"$root\build.bat`""
 if ($LASTEXITCODE -ne 0) { throw 'build.bat failed.' }
 

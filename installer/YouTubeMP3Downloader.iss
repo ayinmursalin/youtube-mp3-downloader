@@ -48,9 +48,14 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "..\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; build-installer.ps1 deletes publish\ and rebuilds it first, so only a fresh publish is packed.
+Source: "..\publish\*"; Excludes: "\yt-dlp.exe"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; yt-dlp updates itself in place. No ignoreversion: Inno compares the file versions (yt-dlp.exe carries
+; one, e.g. 2026.12.6.0) and never replaces a newer self-updated copy with the older bundled one.
+Source: "..\publish\yt-dlp.exe"; DestDir: "{app}"
 Source: "ffmpeg\*"; DestDir: "{app}\ffmpeg"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"

@@ -115,12 +115,20 @@ installer to other people, archive the matching FFmpeg source (git tag/commit na
 `installer\THIRD-PARTY-NOTICES.txt`) and the BtbN build scripts for that release, so you can honour
 the written offer in the notices (source on request).
 
+It also bundles the official `yt-dlp.exe`, which is licensed under GPLv3+ (yt-dlp's source is
+Unlicense, but its Windows executable bundles GPL code). Archive the yt-dlp source for the bundled
+release too (`yt-dlp.tar.gz` from the release page of the tag named in the notices) for the same
+written offer. If you replace `tools\yt-dlp.exe` with a newer release, update its tag and SHA-256 in
+`installer\THIRD-PARTY-NOTICES.txt` and refresh `installer\licenses\yt-dlp-THIRD_PARTY_LICENSES.txt`
+and `yt-dlp-LICENSE.txt` from that tag.
+
 ## Third-party notices
 
 The installer bundles FFmpeg (an LGPL build from
 [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds); source at
-[ffmpeg.org](https://ffmpeg.org/download.html)) and yt-dlp (Unlicense). Licences, build details
-and source locations are in `installer\THIRD-PARTY-NOTICES.txt` (installed next to the app) and
-`ffmpeg\LICENSE.txt` in the install folder.
+[ffmpeg.org](https://ffmpeg.org/download.html)) and the official yt-dlp Windows executable (GPLv3+;
+yt-dlp's own source code is Unlicense). Licences, build details and source locations are in
+`installer\THIRD-PARTY-NOTICES.txt` (installed next to the app), `ffmpeg\LICENSE.txt` and the
+`licenses` folder (GPLv3 text and yt-dlp's licence files) in the install folder.
 
 Only download content you have the right to download.
