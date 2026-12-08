@@ -50,6 +50,9 @@ or "unknown publisher": choose **More info**, then **Run anyway**.
 
 ## Run without installing
 
+The first launch of this version adds new keys (`theme`, `open_folder`, `last_update_check`) to an
+existing `settings.json` while keeping the saved folder and quality.
+
 Open `publish\YouTubeMP3Downloader.exe` after building.
 
 The whole `publish` folder (~100 MB) is the app: to move it, copy the folder, not just the .exe.
@@ -90,7 +93,8 @@ pass `-SignCommand '<signtool command ending in $f>'` to `build-installer.ps1`.
   - `Assets\`: app icon and images
 - `src\Core`: UI-free logic (class library, trim-safe): view models and the download queue
   (`ViewModels`), `YtDlp` (runs `yt-dlp.exe`), `Naming` (title cleaning), `Links` (video ID parsing),
-  `Storage` (settings and history), `Audio` (quality, size estimate)
+  `Storage` (settings and history), `Audio` (quality, size estimate), `Testing\FakeYtDlp.cs` (fake
+  backend used by the unit tests and, with `YTMP3_FAKE_BACKEND=1`, by the UI tests)
 - `tests\Core.Tests`: unit tests (`dotnet test YouTubeMP3Downloader.slnx`); the three tests that need
   the network run only with `YTMP3_ONLINE_TESTS=1`
 - `tests\ui\ui-tests.ps1`: UI tests against the published app with a fake backend
@@ -101,7 +105,7 @@ pass `-SignCommand '<signtool command ending in $f>'` to `build-installer.ps1`.
 
 ## Troubleshooting
 
-YouTube changes often. If downloads start failing, open the **⋯** menu next to Download MP3
+YouTube changes often. If downloads start failing, open the **⋯** menu (More options) next to **Download all**
 and choose **Update downloader**.
 
 ## Before sharing publicly
