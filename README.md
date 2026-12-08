@@ -6,15 +6,34 @@ Built with WinUI 3 (Windows App SDK) and C# / .NET 10, using
 
 ## Features
 
-- Paste a YouTube link (or use the Paste button): the app loads the video's thumbnail, title, channel and length
-- The file name is filled in from the title, and you can edit it
-- Choose the save folder (defaults to your Music folder)
-- Pick audio quality: Low, Medium or High, each showing the estimated MP3 size
-- Progress bar and status while downloading and converting
-- "Saved" message with a Show in folder button, plus an option to open the folder automatically
-- ⋯ menu: Theme (Same as Windows / Light / Dark) and Update downloader
+- **Song list, up to 10.** The window starts with one empty row: paste a link (or use Paste) and the
+  row loads the thumbnail, a cleaned title, the estimated MP3 size and a status. **Add link** adds
+  another row, up to 10. Pasting a link that is already in the list highlights the existing row.
+- **Playlists.** A playlist link opens a picker with a checkbox per song (the first 100 songs, and it
+  says when there are more). You can tick as many songs as there are free rows; nothing is added until
+  you confirm. A link to one video that also names a playlist adds just that video, with a
+  **Choose songs from this playlist** action on its row.
+- **One quality and one folder per batch.** Low (128 kbps), Medium (192) or High (320), each showing
+  the estimated size, and one save folder (defaults to your Music folder).
+- **Sequential downloads.** **Download all** saves the rows one at a time, in list order. A failed row
+  doesn't stop the batch and can be retried; **Cancel** stops the current song, removes its partial
+  files and lets Download all pick the rest up again. The list is locked while a batch runs. Existing
+  files are checked up front and you are asked once whether to replace them, skip them or cancel.
+  Saved rows stay in the list until you choose **Clear finished**.
+- **Download history.** Saved songs are remembered by video ID. Rows and the picker show "Downloaded
+  7 Dec, Low" (or "Downloaded before, file not found"), and already-downloaded songs start unticked in
+  the picker. It is a reminder only: you can always download again. **Clear download history** is in
+  the ⋯ menu (`%APPDATA%\YouTubeMP3Downloader\history.json`).
+- **Clean names and tags.** Titles lose things like "(Official Video)" and "| Channel", all-caps titles
+  are re-capitalised, and the cleaned name fills the editable file name box. The MP3 gets ID3 artist
+  and title (from "Artist - Title") and the video thumbnail as cover art.
+- **Keeps itself working.** About once a week, on start, the bundled yt-dlp updates itself in the
+  background (you are told only when it actually updated). **Update downloader** in the ⋯ menu does it
+  on demand.
+- ⋯ menu: Theme (Same as Windows / Light / Dark), Update downloader and Clear download history.
 - Remembers your folder, quality, theme and open-folder choice
-  (`%APPDATA%\YouTubeMP3Downloader\settings.json`)
+  (`%APPDATA%\YouTubeMP3Downloader\settings.json`).
+- Ships as a per-user installer (see below).
 
 ## Install
 
@@ -64,14 +83,21 @@ pass `-SignCommand '<signtool command ending in $f>'` to `build-installer.ps1`.
 
 ## Files
 
-- `src\App\MainWindow.xaml` / `MainWindow.xaml.cs`: the window and its logic
-- `src\App\App.xaml`: app-wide colours (the amber accent) and styles
-- `src\App\YtDlp.cs`: runs `yt-dlp.exe` (load video info, download and convert, update)
-- `src\App\Settings.cs`: saved choices
-- `src\Core`: UI-free logic (class library)
-- `tests\Core.Tests`: unit tests (`dotnet test YouTubeMP3Downloader.slnx`)
-- `tools\yt-dlp.exe`: official yt-dlp, copied next to the app when building
+- `src\App`: the WinUI 3 app (`YouTubeMP3Downloader.csproj`)
+  - `MainWindow.xaml` / `.xaml.cs`, `Views\` (song row, playlist picker): the UI, kept thin
+  - `Services\`: Windows implementations of dialogs, shell and UI-thread dispatch
+  - `App.xaml`, `AccentButtons.xaml`: app-wide colours (the amber accent) and styles
+  - `Assets\`: app icon and images
+- `src\Core`: UI-free logic (class library, trim-safe): view models and the download queue
+  (`ViewModels`), `YtDlp` (runs `yt-dlp.exe`), `Naming` (title cleaning), `Links` (video ID parsing),
+  `Storage` (settings and history), `Audio` (quality, size estimate)
+- `tests\Core.Tests`: unit tests (`dotnet test YouTubeMP3Downloader.slnx`); the three tests that need
+  the network run only with `YTMP3_ONLINE_TESTS=1`
+- `tests\ui\ui-tests.ps1`: UI tests against the published app with a fake backend
+  (`pwsh tests\ui\ui-tests.ps1 -Target local`; needs the `winapp` CLI)
 - `installer\`: Inno Setup script, ffmpeg download script, installer build script, third-party notices
+- `assets\`: icon artwork and the script that renders it
+- `tools\yt-dlp.exe`: official yt-dlp, copied next to the app when building
 
 ## Troubleshooting
 
