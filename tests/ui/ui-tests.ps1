@@ -121,6 +121,8 @@ function Start-App {
     Invoke-Ui @('wait-for', 'AddLinkButton', '-t', '15000') | Out-Null
     Invoke-Ui @('set-value', 'FolderBox', $SaveDir) | Out-Null
     Invoke-Ui @('wait-for', 'FolderBox', '--value', $SaveDir, '-t', '3000') | Out-Null
+    # A typed folder is committed (and saved) on Enter or when the box loses focus.
+    Invoke-Ui @('send-keys', 'enter', '--target', 'FolderBox') | Out-Null
     # Safety guard: the view model must have committed the folder (it saves it to settings.json) before
     # anything can download; otherwise the fake backend would write into the owner's Music folder.
     $settingsFile = Join-Path $DataDir 'settings.json'

@@ -103,19 +103,23 @@ public partial class BatchViewModel : ObservableObject, IDisposable
 
     partial void OnOpenFolderChanged(bool value) => Remember(s => s with { OpenFolder = value });
 
-    /// <summary>Typing a path that is an existing folder is remembered at once; half-typed paths wait for Download all.</summary>
-    partial void OnFolderChanged(string value)
-    {
-        if (_started && Directory.Exists(value)) Remember(s => s with { Folder = value });
-    }
-
     partial void OnThemeChanged(string value) => Remember(s => s with { Theme = value });
 
-    /// <summary>A folder picked with Browse is remembered at once (typing waits for Download all).</summary>
+    /// <summary>A folder picked with Browse is remembered at once (typing waits for a commit or Download all).</summary>
     public void ChooseFolder(string path)
     {
         Folder = path;
         Remember(s => s with { Folder = path });
+    }
+
+    /// <summary>
+    /// The view calls this when the folder box loses focus or gets Enter: a typed path that is an existing
+    /// folder is remembered then (once, not on every keystroke). Other paths wait for Download all.
+    /// </summary>
+    public void CommitFolder()
+    {
+        var path = Folder;
+        if (path.Length > 0 && Directory.Exists(path)) Remember(s => s with { Folder = path });
     }
 
     /// <summary>Saves a choice right away; a settings file that can't be written keeps it for this session only.</summary>

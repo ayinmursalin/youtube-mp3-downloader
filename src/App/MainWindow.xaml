@@ -164,6 +164,7 @@
                 </Grid.ColumnDefinitions>
                 <TextBox x:Name="FolderBox" Header="Save to"
                          Text="{x:Bind ViewModel.Folder, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                         LostFocus="FolderBox_LostFocus" KeyDown="FolderBox_KeyDown"
                          IsEnabled="{x:Bind local:MainWindow.Not(ViewModel.IsBusy), Mode=OneWay}"
                          AutomationProperties.Name="Save to"
                          AutomationProperties.AutomationId="FolderBox" />

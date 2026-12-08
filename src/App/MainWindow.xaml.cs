@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
 using Mp3Downloader.Core.ViewModels;
 using Mp3Downloader.Views;
 using Windows.Graphics;
@@ -103,6 +104,16 @@ public sealed partial class MainWindow : Window
         var folder = await picker.PickSingleFolderAsync();
         if (folder is null || ViewModel.IsBusy) return;
         ViewModel.ChooseFolder(folder.Path);
+    }
+
+    // A typed folder is remembered when the box loses focus or gets Enter, not on every keystroke.
+    private void FolderBox_LostFocus(object sender, RoutedEventArgs e) => ViewModel.CommitFolder();
+
+    private void FolderBox_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != Windows.System.VirtualKey.Enter) return;
+        e.Handled = true;
+        ViewModel.CommitFolder();
     }
 
     private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)

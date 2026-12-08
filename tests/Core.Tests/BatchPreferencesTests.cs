@@ -96,11 +96,33 @@ public sealed class BatchPreferencesTests : IDisposable
     }
 
     [Fact]
-    public void Typing_an_existing_folder_saves_it()
+    public void Typing_an_existing_folder_saves_nothing_until_it_is_committed()
+    {
+        _vm.Folder = @"C:\";
+        _vm.Folder = Path.GetTempPath();
+
+        Assert.Equal(0, _settings.SaveCount);
+    }
+
+    [Fact]
+    public void Committing_an_existing_folder_saves_it()
     {
         _vm.Folder = Path.GetTempPath();
 
+        _vm.CommitFolder();
+
         Assert.Equal(Path.GetTempPath(), _settings.Current.Folder);
+        Assert.Equal(1, _settings.SaveCount);
+    }
+
+    [Fact]
+    public void Committing_a_folder_that_does_not_exist_saves_nothing()
+    {
+        _vm.Folder = Path.Combine(Path.GetTempPath(), "ytmp3-missing-" + Guid.NewGuid().ToString("N"));
+
+        _vm.CommitFolder();
+
+        Assert.Equal(0, _settings.SaveCount);
     }
 
     [Fact]
