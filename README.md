@@ -16,13 +16,26 @@ Built with WinUI 3 (Windows App SDK) and C# / .NET 10, using
 - Remembers your folder, quality, theme and open-folder choice
   (`%APPDATA%\YouTubeMP3Downloader\settings.json`)
 
-## Run
+## Install
 
-Open `publish\YouTubeMP3Downloader.exe`.
+Run `YouTubeMP3Downloader-Setup-<version>.exe` (built as described below, or one you were given).
+It installs for your user only (no admin prompt) into
+`%LOCALAPPDATA%\Programs\YouTube MP3 Downloader`, adds a Start menu entry (and an optional
+desktop shortcut) and appears in Windows' installed apps with an uninstaller. ffmpeg and yt-dlp
+are included, so nothing else needs installing. Installing a newer version over an older one
+upgrades it in place (the running app is closed first). Uninstalling removes the app but keeps
+your settings and history in `%APPDATA%\YouTubeMP3Downloader`.
+
+The installer isn't code-signed yet, so Windows SmartScreen may say "Windows protected your PC"
+or "unknown publisher": choose **More info**, then **Run anyway**.
+
+## Run without installing
+
+Open `publish\YouTubeMP3Downloader.exe` after building.
 
 The whole `publish` folder (~100 MB) is the app: to move it, copy the folder, not just the .exe.
-Nothing needs installing to run it except ffmpeg (`winget install Gyan.FFmpeg`), or put
-`ffmpeg.exe` in the `publish` folder to make a portable copy for another PC.
+It needs ffmpeg: either `winget install Gyan.FFmpeg`, or put `ffmpeg.exe` (and its DLLs, for a
+shared build) in `publish\ffmpeg`.
 
 ## Build
 
@@ -33,6 +46,22 @@ Double-click `build.bat`, or run:
 dotnet publish src\App\YouTubeMP3Downloader.csproj -c Release -o publish
 ```
 
+## Build installer
+
+Needs Inno Setup 6 (`winget install JRSoftware.InnoSetup`) and the .NET 10 SDK. Run:
+
+```
+powershell -ExecutionPolicy Bypass -File installer\build-installer.ps1
+```
+
+It runs `build.bat`, downloads the pinned LGPL ffmpeg build (`installer\get-ffmpeg.ps1`, SHA-256
+verified, checked for MP3, Opus and AAC support), reads the version from the published exe and
+writes `installer\output\YouTubeMP3Downloader-Setup-<version>.exe`. The version comes from
+`<Version>` in `src\App\YouTubeMP3Downloader.csproj`.
+
+To sign the installer later, uncomment `SignTool=` in `installer\YouTubeMP3Downloader.iss` and
+pass `-SignCommand '<signtool command ending in $f>'` to `build-installer.ps1`.
+
 ## Files
 
 - `src\App\MainWindow.xaml` / `MainWindow.xaml.cs`: the window and its logic
@@ -42,10 +71,19 @@ dotnet publish src\App\YouTubeMP3Downloader.csproj -c Release -o publish
 - `src\Core`: UI-free logic (class library)
 - `tests\Core.Tests`: unit tests (`dotnet test YouTubeMP3Downloader.slnx`)
 - `tools\yt-dlp.exe`: official yt-dlp, copied next to the app when building
+- `installer\`: Inno Setup script, ffmpeg download script, installer build script, third-party notices
 
 ## Troubleshooting
 
 YouTube changes often. If downloads start failing, open the **⋯** menu next to Download MP3
 and choose **Update downloader**.
+
+## Third-party notices
+
+The installer bundles FFmpeg (an LGPL build from
+[BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds); source at
+[ffmpeg.org](https://ffmpeg.org/download.html)) and yt-dlp (Unlicense). Licences, build details
+and source locations are in `installer\THIRD-PARTY-NOTICES.txt` (installed next to the app) and
+`ffmpeg\LICENSE.txt` in the install folder.
 
 Only download content you have the right to download.

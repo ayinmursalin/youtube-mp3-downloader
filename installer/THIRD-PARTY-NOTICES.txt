@@ -1,0 +1,37 @@
+YouTube MP3 Downloader - third-party notices
+============================================
+
+This app includes or runs the following software. Each remains under its own licence.
+
+FFmpeg (ffmpeg.exe, ffprobe.exe and the avcodec/avformat/avfilter/avutil/swresample/swscale DLLs)
+  Licence:  GNU Lesser General Public License (LGPL). This is the LGPL build ("win64-lgpl-shared")
+            of FFmpeg, configured with --enable-version3 and without --enable-gpl, so it is
+            licensed under LGPL version 3 or later. The full licence text is in
+            ffmpeg\LICENSE.txt in the install folder.
+  Build:    FFmpeg-Builds by BtbN, release autobuild-2026-12-07-13-42,
+            file ffmpeg-n8.1.4-4-g49be4137df-win64-lgpl-shared-8.1.zip
+            https://github.com/BtbN/FFmpeg-Builds/releases/tag/autobuild-2026-12-07-13-42
+  Source:   FFmpeg source code is available from https://ffmpeg.org/download.html. The exact
+            source for this build is the FFmpeg git commit 49be4137df (tag n8.1.4 plus 4
+            commits on the release/8.1 branch) at https://git.ffmpeg.org/ffmpeg.git, and the
+            build scripts and the libraries it links are in the BtbN release and repository
+            above.
+  FFmpeg is installed as separate programs and DLLs in the "ffmpeg" folder next to the app, so
+  you can replace them with another build of FFmpeg if you wish.
+  FFmpeg is a trademark of Fabrice Bellard, originator of the FFmpeg project.
+
+yt-dlp (yt-dlp.exe)
+  Licence:  The Unlicense (public domain dedication).
+  Project:  https://github.com/yt-dlp/yt-dlp
+
+.NET runtime and libraries
+  Licence:  MIT. Copyright (c) .NET Foundation and Contributors / Microsoft.
+  Project:  https://github.com/dotnet/runtime
+
+Windows App SDK / WinUI 3
+  Licence:  MIT. Copyright (c) Microsoft Corporation.
+  Project:  https://github.com/microsoft/WindowsAppSDK
+
+CommunityToolkit.Mvvm
+  Licence:  MIT. Copyright (c) .NET Foundation and Contributors.
+  Project:  https://github.com/CommunityToolkit/dotnet
