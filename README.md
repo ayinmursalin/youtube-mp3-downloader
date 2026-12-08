@@ -1,5 +1,8 @@
 # YouTube MP3 Downloader
 
+[![CI](https://github.com/ayinmursalin/youtube-mp3-downloader/actions/workflows/ci.yml/badge.svg)](https://github.com/ayinmursalin/youtube-mp3-downloader/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/ayinmursalin/youtube-mp3-downloader)](https://github.com/ayinmursalin/youtube-mp3-downloader/releases/latest)
+
 A small Windows app that saves the audio of a YouTube video as an MP3.
 Built with WinUI 3 (Windows App SDK) and C# / .NET 10, using
 [yt-dlp](https://github.com/yt-dlp/yt-dlp) to download and [ffmpeg](https://ffmpeg.org/) to convert.
