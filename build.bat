@@ -2,8 +2,11 @@
 rem Builds the app into publish\ (run YouTubeMP3Downloader.exe from there).
 cd /d "%~dp0"
 if not exist tools\yt-dlp.exe (
-    echo tools\yt-dlp.exe is missing. Download it from https://github.com/yt-dlp/yt-dlp/releases/latest
-    exit /b 1
+    powershell -NoProfile -ExecutionPolicy Bypass -File tools\get-yt-dlp.ps1
+    if errorlevel 1 (
+        echo Could not download yt-dlp.exe. Put it in tools\ from https://github.com/yt-dlp/yt-dlp/releases
+        exit /b 1
+    )
 )
 dotnet publish src\App\YouTubeMP3Downloader.csproj -c Release -o publish || goto :error
 echo.

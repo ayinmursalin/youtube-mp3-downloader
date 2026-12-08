@@ -5,3 +5,5 @@ installer/ffmpeg/
 installer/output/
 ui-test-artifacts/
 assets/out/
+TestResults/
+tools/yt-dlp.exe

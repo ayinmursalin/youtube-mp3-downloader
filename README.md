@@ -50,9 +50,6 @@ or "unknown publisher": choose **More info**, then **Run anyway**.
 
 ## Run without installing
 
-The first launch of this version adds new keys (`theme`, `open_folder`, `last_update_check`) to an
-existing `settings.json` while keeping the saved folder and quality.
-
 Open `publish\YouTubeMP3Downloader.exe` after building.
 
 The whole `publish` folder (~100 MB) is the app: to move it, copy the folder, not just the .exe.
@@ -62,7 +59,8 @@ shared build) in `publish\ffmpeg`.
 ## Build
 
 Needs the .NET 10 SDK (`winget install Microsoft.DotNet.SDK.10`).
-Double-click `build.bat`, or run:
+Double-click `build.bat` (it downloads the pinned `yt-dlp.exe` into `tools\` the first time), or
+run `tools\get-yt-dlp.ps1` once and then:
 
 ```
 dotnet publish src\App\YouTubeMP3Downloader.csproj -c Release -o publish
@@ -101,7 +99,8 @@ pass `-SignCommand '<signtool command ending in $f>'` to `build-installer.ps1`.
   (`pwsh tests\ui\ui-tests.ps1 -Target local`; needs the `winapp` CLI)
 - `installer\`: Inno Setup script, ffmpeg download script, installer build script, third-party notices
 - `assets\`: icon artwork and the script that renders it
-- `tools\yt-dlp.exe`: official yt-dlp, copied next to the app when building
+- `tools\get-yt-dlp.ps1`: downloads the pinned official `yt-dlp.exe` (SHA-256 verified) into `tools\`,
+  from where the build copies it next to the app; `build.bat` runs it when the file is missing
 
 ## Troubleshooting
 
@@ -118,8 +117,9 @@ the written offer in the notices (source on request).
 It also bundles the official `yt-dlp.exe`, which is licensed under GPLv3+ (yt-dlp's source is
 Unlicense, but its Windows executable bundles GPL code). Archive the yt-dlp source for the bundled
 release too (`yt-dlp.tar.gz` from the release page of the tag named in the notices) for the same
-written offer. If you replace `tools\yt-dlp.exe` with a newer release, update its tag and SHA-256 in
-`installer\THIRD-PARTY-NOTICES.txt` and refresh `installer\licenses\yt-dlp-THIRD_PARTY_LICENSES.txt`
+written offer. To move to a newer yt-dlp release, update the tag and SHA-256 in
+`tools\get-yt-dlp.ps1` and `installer\THIRD-PARTY-NOTICES.txt`, run
+`tools\get-yt-dlp.ps1 -Force`, and refresh `installer\licenses\yt-dlp-THIRD_PARTY_LICENSES.txt`
 and `yt-dlp-LICENSE.txt` from that tag.
 
 ## Third-party notices
@@ -132,3 +132,8 @@ yt-dlp's own source code is Unlicense). Licences, build details and source locat
 `licenses` folder (GPLv3 text and yt-dlp's licence files) in the install folder.
 
 Only download content you have the right to download.
+
+## License
+
+The app's own code is under the [MIT License](LICENSE). yt-dlp and FFmpeg keep their own licences
+(see above).
