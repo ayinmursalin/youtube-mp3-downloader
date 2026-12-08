@@ -4,3 +4,4 @@ publish/
 installer/ffmpeg/
 installer/output/
 ui-test-artifacts/
+assets/out/

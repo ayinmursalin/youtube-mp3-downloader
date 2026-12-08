@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- Simplified for 16/20/24 px: heavier shapes, no fine detail -->
+  <rect x="4" y="4" width="248" height="248" rx="52" fill="#E39B0B"/>
+  <g fill="#2B1A00">
+    <ellipse cx="80" cy="160" rx="42" ry="34" transform="rotate(-20 80 160)"/>
+    <rect x="98" y="38" width="30" height="120"/>
+    <path d="M128 38 C 160 46 170 74 166 108 L128 96 Z"/>
+    <rect x="172" y="58" width="32" height="70"/>
+    <path d="M140 118 H236 L188 172 Z"/>
+    <rect x="40" y="204" width="176" height="28" rx="12"/>
+  </g>
+</svg>
