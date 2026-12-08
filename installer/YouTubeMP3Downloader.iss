@@ -30,7 +30,7 @@ OutputBaseFilename=YouTubeMP3Downloader-Setup-{#AppVersion}
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
-; Close the running app before upgrading, and let Windows start it again afterwards if it was open.
+; Close the running app before upgrading (it is not restarted afterwards).
 CloseApplications=yes
 RestartApplications=no
 ; Code signing is not set up yet, so SmartScreen shows "unknown publisher". To sign later:
@@ -60,6 +60,10 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
-; yt-dlp updates itself into the install folder, so remove whatever is left there.
+; Inno removes the files it installed. Only remove what the app itself creates: yt-dlp's self-update
+; leftovers (yt-dlp.exe.old / .new) and the ffmpeg folder. Never delete {app} wholesale: the user may have
+; picked an existing folder with their own files. {app} goes only if it is then empty.
 ; The user's settings and history live in %APPDATA%\YouTubeMP3Downloader and are never touched.
-Type: filesandordirs; Name: "{app}"
+Type: files; Name: "{app}\yt-dlp.exe.*"
+Type: filesandordirs; Name: "{app}\ffmpeg"
+Type: dirifempty; Name: "{app}"

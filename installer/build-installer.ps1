@@ -31,12 +31,13 @@ $candidates = @(
 $iscc = $candidates | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 if (-not $iscc) { throw 'Inno Setup 6 not found. Install it with: winget install JRSoftware.InnoSetup' }
 
+$out = Join-Path $PSScriptRoot "output\YouTubeMP3Downloader-Setup-$version.exe"
 $isccArgs = @("/DAppVersion=$version")
 if ($SignCommand) { $isccArgs += "/Ssigntool=$SignCommand" }
 $isccArgs += (Join-Path $PSScriptRoot 'YouTubeMP3Downloader.iss')
-& $iscc @args
+if (Test-Path $out) { Remove-Item $out -Force }
+& $iscc @isccArgs
 if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)." }
 
-$out = Join-Path $PSScriptRoot "output\YouTubeMP3Downloader-Setup-$version.exe"
 if (-not (Test-Path $out)) { throw "Expected output not found: $out" }
 Write-Host "Installer: $out ($([math]::Round((Get-Item $out).Length / 1MB, 1)) MB)"

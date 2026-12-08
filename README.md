@@ -78,6 +78,13 @@ pass `-SignCommand '<signtool command ending in $f>'` to `build-installer.ps1`.
 YouTube changes often. If downloads start failing, open the **⋯** menu next to Download MP3
 and choose **Update downloader**.
 
+## Before sharing publicly
+
+The installer bundles an LGPL ffmpeg build, and BtbN deletes old dated builds. Before giving the
+installer to other people, archive the matching FFmpeg source (git tag/commit named in
+`installer\THIRD-PARTY-NOTICES.txt`) and the BtbN build scripts for that release, so you can honour
+the written offer in the notices (source on request).
+
 ## Third-party notices
 
 The installer bundles FFmpeg (an LGPL build from

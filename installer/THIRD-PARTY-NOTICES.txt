@@ -3,22 +3,70 @@ YouTube MP3 Downloader - third-party notices
 
 This app includes or runs the following software. Each remains under its own licence.
 
-FFmpeg (ffmpeg.exe, ffprobe.exe and the avcodec/avformat/avfilter/avutil/swresample/swscale DLLs)
-  Licence:  GNU Lesser General Public License (LGPL). This is the LGPL build ("win64-lgpl-shared")
-            of FFmpeg, configured with --enable-version3 and without --enable-gpl, so it is
-            licensed under LGPL version 3 or later. The full licence text is in
-            ffmpeg\LICENSE.txt in the install folder.
+FFmpeg (ffmpeg.exe, ffprobe.exe and the avcodec/avformat/avfilter/avutil/swresample/swscale/avdevice DLLs)
+  Licence:  GNU Lesser General Public License (LGPL), version 3 or later ("ffmpeg -L" reports: "either
+            version 3 of the License, or (at your option) any later version"). This is the LGPL build
+            ("win64-lgpl-shared") configured with --enable-version3 and without --enable-gpl or
+            --enable-nonfree. The full licence text is in ffmpeg\LICENSE.txt in the install folder.
   Build:    FFmpeg-Builds by BtbN, release autobuild-2026-12-07-13-42,
             file ffmpeg-n8.1.4-4-g49be4137df-win64-lgpl-shared-8.1.zip
             https://github.com/BtbN/FFmpeg-Builds/releases/tag/autobuild-2026-12-07-13-42
   Source:   FFmpeg source code is available from https://ffmpeg.org/download.html. The exact
             source for this build is the FFmpeg git commit 49be4137df (tag n8.1.4 plus 4
             commits on the release/8.1 branch) at https://git.ffmpeg.org/ffmpeg.git, and the
-            build scripts and the libraries it links are in the BtbN release and repository
-            above.
+            build scripts that fetched and built the libraries below are in
+            https://github.com/BtbN/FFmpeg-Builds.
+  Written offer: the corresponding source code for the FFmpeg build bundled with this installer
+            (FFmpeg and the libraries listed below, as built by the BtbN scripts) is available on
+            request from whoever gave you this installer (the distributor), for at least as long
+            as they distribute it.
   FFmpeg is installed as separate programs and DLLs in the "ffmpeg" folder next to the app, so
   you can replace them with another build of FFmpeg if you wish.
   FFmpeg is a trademark of Fabrice Bellard, originator of the FFmpeg project.
+
+  Libraries built into this FFmpeg (from "ffmpeg -buildconf") and their licences. This list is
+  provided for convenience; each project's own licence text is authoritative.
+    LAME (libmp3lame, MP3 encoder)        LGPL            https://lame.sourceforge.io
+    Opus (libopus)                        BSD-3-Clause    https://opus-codec.org
+    Ogg Vorbis (libvorbis), Theora        BSD-3-Clause    https://xiph.org
+    TwoLAME (libtwolame)                  LGPL-2.1+       https://www.twolame.org
+    libvpx                                BSD-3-Clause    https://www.webmproject.org
+    libwebp                               BSD-3-Clause    https://developers.google.com/speed/webp
+    AOM (libaom), dav1d, rav1e, libvmaf   BSD-2-Clause    https://aomedia.googlesource.com/aom, https://code.videolan.org/videolan/dav1d, https://github.com/xiph/rav1e, https://github.com/Netflix/vmaf
+    SVT-AV1                               BSD-3-Clause-Clear / AOM patent licence   https://gitlab.com/AOMediaCodec/SVT-AV1
+    OpenH264                              BSD-2-Clause    https://github.com/cisco/openh264
+    OpenJPEG                              BSD-2-Clause    https://www.openjpeg.org
+    Kvazaar, libjxl, liboapv, libsnappy   BSD-3-Clause    https://github.com/ultravideo/kvazaar, https://github.com/libjxl/libjxl, https://github.com/AcademySoftwareFoundation/openapv, https://github.com/google/snappy
+    vvenc, LCEVC decoder (liblcevc-dec)   BSD-3-Clause-Clear   https://github.com/fraunhoferhhi/vvenc, https://github.com/v-novaltd/LCEVCdec
+    uavs3d                                BSD-3-Clause    https://github.com/uavs3/uavs3d
+    libopenmpt                            BSD-3-Clause    https://lib.openmpt.org
+    libass                                ISC             https://github.com/libass/libass
+    HarfBuzz, libxml2, lcms2, libvpl, AMF   MIT   https://github.com/harfbuzz/harfbuzz, https://gitlab.gnome.org/GNOME/libxml2, https://www.littlecms.com, https://github.com/intel/libvpl, https://github.com/GPUOpen-LibrariesAndSDKs/AMF
+    FreeType                              FreeType licence (BSD-style) or GPLv2   https://freetype.org
+    FriBidi                               LGPL-2.1+       https://github.com/fribidi/fribidi
+    librsvg                               LGPL-2.1+       https://gitlab.gnome.org/GNOME/librsvg
+    libbluray                             LGPL-2.1+       https://www.videolan.org/developers/libbluray.html
+    libaribb24                            LGPL-3.0        https://github.com/nkoriyama/aribb24
+    libaribcaption                        MIT             https://github.com/xqq/libaribcaption
+    Game Music Emu (libgme)               LGPL-2.1+       https://github.com/libgme/game-music-emu
+    libplacebo                            LGPL-2.1+       https://code.videolan.org/videolan/libplacebo
+    libsoxr                               LGPL-2.1+       https://sourceforge.net/projects/soxr
+    libssh                                LGPL-2.1+       https://www.libssh.org
+    Chromaprint                           LGPL-2.1+       https://acoustid.org/chromaprint
+    OpenAL Soft                           LGPL-2.0+       https://openal-soft.org
+    VapourSynth                           LGPL-2.1+       https://www.vapoursynth.com
+    GMP                                   LGPL-3.0 / GPL-2.0 (used under LGPL)   https://gmplib.org
+    zimg                                  WTFPL           https://github.com/sekrit-twc/zimg
+    SDL2                                  zlib            https://libsdl.org
+    OpenCore AMR (libopencore-amrnb/wb)   Apache-2.0      https://sourceforge.net/projects/opencore-amr
+    shaderc, OpenCL headers/loader        Apache-2.0      https://github.com/google/shaderc, https://github.com/KhronosGroup/OpenCL-ICD-Loader
+    libzmq (ZeroMQ)                       MPL-2.0         https://zeromq.org
+    SRT (libsrt)                          MPL-2.0         https://github.com/Haivision/srt
+    librist                               BSD-2-Clause    https://code.videolan.org/rist/librist
+    LV2                                   ISC             https://lv2plug.in
+    Vulkan                                Apache-2.0/MIT  https://www.vulkan.org
+    zlib, liblzma (xz), libiconv, fontconfig, pthreads   permissive / LGPL-2.1+ (libiconv)   see the BtbN build scripts
+  The libraries' exact versions are those pinned by the BtbN build scripts at the release above.
 
 yt-dlp (yt-dlp.exe)
   Licence:  The Unlicense (public domain dedication).
