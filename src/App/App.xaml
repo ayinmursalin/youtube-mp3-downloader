@@ -24,13 +24,19 @@
             <Color x:Key="SystemAccentColorDark3">#4F3200</Color>
 
 
-            <!-- The one raised surface in the window: the track you're about to save -->
-            <Style x:Key="TrackPanelStyle" TargetType="Grid">
+            <!-- The one raised surface in the window: the songs you're about to save -->
+            <Style x:Key="SongListSurfaceStyle" TargetType="Grid">
                 <Setter Property="Background" Value="{ThemeResource LayerFillColorDefaultBrush}" />
                 <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
                 <Setter Property="BorderThickness" Value="1" />
                 <Setter Property="CornerRadius" Value="{StaticResource OverlayCornerRadius}" />
-                <Setter Property="Padding" Value="12" />
+            </Style>
+
+            <!-- Quiet buttons inside the song list (remove, add link, clear finished): no box. Where they sit,
+                 ButtonBackgroundDisabled/ButtonBorderBrushDisabled are cleared too, so a locked list stays calm. -->
+            <Style x:Key="QuietButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderBrush" Value="Transparent" />
             </Style>
         </ResourceDictionary>
     </Application.Resources>

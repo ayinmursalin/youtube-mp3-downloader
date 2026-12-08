@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Light theme: accent buttons get bright amber with near-black text (10:1 contrast).
+    WinUI's default would darken the accent behind white text, which turns amber brown.
+    Merged into the window's Root and into each dialog (not App) so it follows the theme
+    chosen in the app's Theme menu. Dark theme already pairs light amber with black text.
+-->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+            <SolidColorBrush x:Key="AccentButtonBackground" Color="#EFA21A" />
+            <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="#F2AE3A" />
+            <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="#E0960F" />
+            <SolidColorBrush x:Key="AccentButtonForeground" Color="#1A1A1A" />
+            <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="#1A1A1A" />
+            <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="#4D1A1A1A" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark" />
+        <ResourceDictionary x:Key="HighContrast" />
+    </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

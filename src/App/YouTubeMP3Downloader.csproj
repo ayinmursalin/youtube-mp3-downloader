@@ -23,6 +23,11 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <!-- Strip unused .NET / Windows SDK code from the published app -->
     <PublishTrimmed>true</PublishTrimmed>
+    <!-- C#/WinRT generates the marshalling code for view models and collections bound from XAML
+         (ObservableCollection<SongItemViewModel> etc.); without it the trimmed app shows an empty list.
+         The generator needs unsafe code, and level 2 reports any type it can't cover. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <CsWinRTAotWarningLevel>2</CsWinRTAotWarningLevel>
   </PropertyGroup>
 
   <ItemGroup>
@@ -48,14 +53,14 @@
     <None Include="..\..\tools\yt-dlp.exe" Link="yt-dlp.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
-  <!-- "dotnet publish" leaves out the app's own compiled XAML (.xbf) and resources (.pri)
+  <!-- "dotnet publish" leaves out the app's own compiled XAML (.xbf, including subfolders such as Views) and resources (.pri)
        for unpackaged WinUI apps, which makes the published .exe crash on start. Copy them. -->
   <Target Name="CopyXamlAssetsToPublish" AfterTargets="Publish">
     <ItemGroup>
       <_AppXamlAssets Include="$(OutDir)$(AssemblyName).pri" />
-      <_AppXamlAssets Include="$(OutDir)*.xbf" />
+      <_AppXamlAssets Include="$(OutDir)**\*.xbf" />
     </ItemGroup>
-    <Copy SourceFiles="@(_AppXamlAssets)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_AppXamlAssets)" DestinationFiles="@(_AppXamlAssets->'$(PublishDir)%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
   </Target>
 
 </Project>

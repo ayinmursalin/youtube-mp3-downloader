@@ -3,6 +3,9 @@
     x:Class="Mp3Downloader.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Mp3Downloader"
+    xmlns:vm="using:Mp3Downloader.Core.ViewModels"
+    xmlns:views="using:Mp3Downloader.Views"
     Title="YouTube MP3 Downloader">
 
     <Window.SystemBackdrop>
@@ -11,31 +14,18 @@
 
     <Grid x:Name="Root">
         <Grid.Resources>
-            <!--
-                Light theme: the main button gets bright amber with near-black text (10:1 contrast).
-                WinUI's default would darken the accent behind white text, which turns amber brown.
-                Set on Root (not App) so it follows the theme chosen in the app's Theme menu.
-                Dark theme already pairs light amber with black text, so it keeps the defaults.
-            -->
             <ResourceDictionary>
-                <ResourceDictionary.ThemeDictionaries>
-                    <ResourceDictionary x:Key="Light">
-                        <SolidColorBrush x:Key="AccentButtonBackground" Color="#EFA21A" />
-                        <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="#F2AE3A" />
-                        <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="#E0960F" />
-                        <SolidColorBrush x:Key="AccentButtonForeground" Color="#1A1A1A" />
-                        <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="#1A1A1A" />
-                        <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="#4D1A1A1A" />
-                    </ResourceDictionary>
-                    <ResourceDictionary x:Key="Dark" />
-                    <ResourceDictionary x:Key="HighContrast" />
-                </ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary.MergedDictionaries>
+                    <ResourceDictionary Source="ms-appx:///AccentButtons.xaml" />
+                </ResourceDictionary.MergedDictionaries>
             </ResourceDictionary>
         </Grid.Resources>
 
         <Grid.RowDefinitions>
             <RowDefinition Height="48" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
@@ -47,125 +37,142 @@
             </StackPanel>
         </Grid>
 
-        <ScrollViewer Grid.Row="1">
-            <StackPanel Padding="24,4,24,8" Spacing="20">
+        <InfoBar x:Name="MessageBar" Grid.Row="1" Margin="24,4,24,12" IsOpen="False" IsClosable="True"
+                 Closed="MessageBar_Closed"
+                 AutomationProperties.AutomationId="MessageBar" />
 
-                <InfoBar x:Name="MessageBar" IsOpen="False" IsClosable="True" />
+        <!-- The songs: the one prominent surface. It hugs its rows and scrolls once they fill the space. -->
+        <Grid x:Name="ListSurface" Grid.Row="2" Margin="24,4,24,0" VerticalAlignment="Top"
+              Style="{StaticResource SongListSurfaceStyle}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
 
-                <!-- 1. The link -->
-                <Grid ColumnSpacing="8">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBox x:Name="UrlBox" Header="YouTube link" InputScope="Url"
-                             PlaceholderText="https://www.youtube.com/watch?v=…"
-                             TextChanged="UrlBox_TextChanged" KeyDown="UrlBox_KeyDown" />
-                    <Button x:Name="PasteButton" Grid.Column="1" VerticalAlignment="Bottom"
-                            AutomationProperties.Name="Paste link" Click="PasteButton_Click"
-                            ToolTipService.ToolTip="Paste a link from the clipboard">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <FontIcon Glyph="&#xE77F;" FontSize="16" />
-                            <TextBlock Text="Paste" />
-                        </StackPanel>
-                    </Button>
-                </Grid>
+            <ListView x:Name="SongList" ItemsSource="{x:Bind ViewModel.Items, Mode=OneWay}" SelectionMode="None"
+                      Padding="0,4,0,0"
+                      ContainerContentChanging="SongList_ContainerContentChanging"
+                      AutomationProperties.Name="Songs"
+                      AutomationProperties.AutomationId="SongList">
+                <ListView.Resources>
+                    <!-- Rows aren't clickable as a whole; their controls are. -->
+                    <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="Transparent" />
+                    <SolidColorBrush x:Key="ListViewItemBackgroundPressed" Color="Transparent" />
+                </ListView.Resources>
+                <ListView.ItemContainerTransitions>
+                    <TransitionCollection>
+                        <AddDeleteThemeTransition />
+                    </TransitionCollection>
+                </ListView.ItemContainerTransitions>
+                <ListView.ItemContainerStyle>
+                    <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        <Setter Property="Padding" Value="16,0,8,0" />
+                        <Setter Property="Margin" Value="0" />
+                        <Setter Property="IsTabStop" Value="False" />
+                        <Setter Property="BorderThickness" Value="0,0,0,1" />
+                        <Setter Property="BorderBrush" Value="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                        <Setter Property="CornerRadius" Value="0" />
+                    </Style>
+                </ListView.ItemContainerStyle>
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="vm:SongItemViewModel">
+                        <views:SongRow Item="{x:Bind}" />
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
 
-                <!-- 2. The track: the one prominent surface -->
-                <Grid x:Name="TrackPanel" Style="{StaticResource TrackPanelStyle}" ColumnSpacing="16">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="192" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
+            <Grid Grid.Row="1" Padding="8,6" ColumnSpacing="8">
+                <Grid.Resources>
+                    <ResourceDictionary>
+                    <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="Transparent" />
+                    <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="Transparent" />
+                </ResourceDictionary>
+                </Grid.Resources>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Button x:Name="AddLinkButton" Command="{x:Bind ViewModel.AddRowCommand}"
+                        Style="{StaticResource QuietButtonStyle}"
+                        AutomationProperties.Name="Add link"
+                        AutomationProperties.AutomationId="AddLinkButton"
+                        ToolTipService.ToolTip="Add another song (up to 10)">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE710;" FontSize="14" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                        <TextBlock Text="Add link" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="ClearFinishedButton" Grid.Column="2" Command="{x:Bind ViewModel.ClearFinishedCommand}"
+                        Visibility="Collapsed" Style="{StaticResource QuietButtonStyle}"
+                        AutomationProperties.Name="Clear finished"
+                        AutomationProperties.AutomationId="ClearFinishedButton"
+                        ToolTipService.ToolTip="Remove saved songs from the list">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE894;" FontSize="14" />
+                        <TextBlock Text="Clear finished" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+        </Grid>
 
-                    <Grid Width="192" Height="108" CornerRadius="{StaticResource ControlCornerRadius}"
-                          Background="{ThemeResource ControlFillColorSecondaryBrush}">
-                        <FontIcon x:Name="ArtworkPlaceholder" Glyph="&#xE8D6;" FontSize="32"
-                                  Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
-                        <ProgressRing x:Name="ArtworkSpinner" IsActive="False" Width="32" Height="32" />
-                        <Image x:Name="Artwork" Opacity="0" Stretch="UniformToFill"
-                               ImageOpened="Artwork_ImageOpened" ImageFailed="Artwork_ImageFailed"
-                               AutomationProperties.AccessibilityView="Raw" />
-                    </Grid>
-
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
-                        <TextBlock x:Name="TrackTitle" Text="No track yet"
-                                   Style="{StaticResource SubtitleTextBlockStyle}"
-                                   TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" />
-                        <TextBlock x:Name="TrackChannel" Text="Paste a YouTube link to load the song here."
-                                   Style="{StaticResource BodyTextBlockStyle}" TextTrimming="CharacterEllipsis" MaxLines="2"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <TextBlock x:Name="TrackDuration" Style="{StaticResource CaptionTextBlockStyle}"
+        <!-- How and where: one quality and one folder for the whole list -->
+        <StackPanel Grid.Row="3" Padding="24,20,24,16" Spacing="16">
+            <RadioButtons x:Name="QualityButtons" Header="Quality" MaxColumns="3"
+                          IsEnabled="{x:Bind local:MainWindow.Not(ViewModel.IsBusy), Mode=OneWay}"
+                          SelectionChanged="QualityButtons_SelectionChanged"
+                          AutomationProperties.Name="Quality">
+                <RadioButton Tag="128" MinWidth="96" AutomationProperties.Name="Low" AutomationProperties.AutomationId="QualityLow">
+                    <StackPanel>
+                        <TextBlock Text="Low" />
+                        <TextBlock Text="Smaller file" Style="{StaticResource CaptionTextBlockStyle}"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </StackPanel>
-                </Grid>
+                </RadioButton>
+                <RadioButton Tag="192" MinWidth="96" AutomationProperties.Name="Medium" AutomationProperties.AutomationId="QualityMedium">
+                    <StackPanel>
+                        <TextBlock Text="Medium" />
+                        <TextBlock Text="Good for most" Style="{StaticResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                </RadioButton>
+                <RadioButton Tag="320" MinWidth="96" AutomationProperties.Name="High" AutomationProperties.AutomationId="QualityHigh">
+                    <StackPanel>
+                        <TextBlock Text="High" />
+                        <TextBlock Text="Best sound" Style="{StaticResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                </RadioButton>
+            </RadioButtons>
 
-                <!-- 3. How big the file should be -->
-                <RadioButtons x:Name="QualityButtons" Header="Quality" MaxColumns="3"
-                              SelectionChanged="QualityButtons_SelectionChanged">
-                    <RadioButton Tag="128" AutomationProperties.Name="Low" AutomationProperties.AutomationId="QualityLow">
-                        <StackPanel>
-                            <TextBlock Text="Low" />
-                            <TextBlock x:Name="LowDetail" Style="{StaticResource CaptionTextBlockStyle}"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        </StackPanel>
-                    </RadioButton>
-                    <RadioButton Tag="192" AutomationProperties.Name="Medium" AutomationProperties.AutomationId="QualityMedium">
-                        <StackPanel>
-                            <TextBlock Text="Medium" />
-                            <TextBlock x:Name="MediumDetail" Style="{StaticResource CaptionTextBlockStyle}"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        </StackPanel>
-                    </RadioButton>
-                    <RadioButton Tag="320" AutomationProperties.Name="High" AutomationProperties.AutomationId="QualityHigh">
-                        <StackPanel>
-                            <TextBlock Text="High" />
-                            <TextBlock x:Name="HighDetail" Style="{StaticResource CaptionTextBlockStyle}"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        </StackPanel>
-                    </RadioButton>
-                </RadioButtons>
-
-                <!-- 4. Where it goes -->
-                <StackPanel Spacing="12">
-                    <Grid ColumnSpacing="16">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="3*" />
-                            <ColumnDefinition Width="2*" />
-                        </Grid.ColumnDefinitions>
-
-                        <Grid ColumnSpacing="8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBox x:Name="NameBox" Header="File name" PlaceholderText="Song title" />
-                            <TextBlock Grid.Column="1" Text=".mp3" VerticalAlignment="Bottom" Margin="0,0,0,8"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        </Grid>
-
-                        <Grid Grid.Column="1" ColumnSpacing="8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBox x:Name="FolderBox" Header="Save to" />
-                            <Button x:Name="BrowseButton" Grid.Column="1" VerticalAlignment="Bottom"
-                                    AutomationProperties.Name="Choose folder" Click="BrowseButton_Click"
-                                    ToolTipService.ToolTip="Choose folder">
-                                <FontIcon Glyph="&#xE8DA;" FontSize="16" />
-                            </Button>
-                        </Grid>
-                    </Grid>
-
-                    <CheckBox x:Name="OpenFolderCheck" Content="Open folder when finished"
-                              Checked="OpenFolderCheck_Changed" Unchecked="OpenFolderCheck_Changed" />
-                </StackPanel>
-            </StackPanel>
-        </ScrollViewer>
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBox x:Name="FolderBox" Header="Save to"
+                         Text="{x:Bind ViewModel.Folder, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                         IsEnabled="{x:Bind local:MainWindow.Not(ViewModel.IsBusy), Mode=OneWay}"
+                         AutomationProperties.Name="Save to"
+                         AutomationProperties.AutomationId="FolderBox" />
+                <Button x:Name="BrowseButton" Grid.Column="1" VerticalAlignment="Bottom" Click="BrowseButton_Click"
+                        IsEnabled="{x:Bind local:MainWindow.Not(ViewModel.IsBusy), Mode=OneWay}"
+                        AutomationProperties.Name="Choose folder"
+                        AutomationProperties.AutomationId="BrowseButton"
+                        ToolTipService.ToolTip="Choose folder">
+                    <FontIcon Glyph="&#xE8DA;" FontSize="16" />
+                </Button>
+                <CheckBox x:Name="OpenFolderCheck" Grid.Column="2" Margin="16,0,0,0" VerticalAlignment="Bottom"
+                          Content="Open folder when finished"
+                          IsChecked="{x:Bind ViewModel.OpenFolder, Mode=TwoWay}"
+                          AutomationProperties.AutomationId="OpenFolderCheck" />
+            </Grid>
+        </StackPanel>
 
         <!-- Action bar: progress line, what's happening, and the one thing to do -->
-        <Grid Grid.Row="2" Padding="24,0,24,20" RowSpacing="12" ColumnSpacing="8">
+        <Grid Grid.Row="4" Padding="24,0,24,20" RowSpacing="12" ColumnSpacing="8">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
@@ -174,42 +181,70 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
-            <ProgressBar x:Name="Progress" Grid.ColumnSpan="3" Maximum="100" Value="0" />
+            <ProgressBar x:Name="Progress" Grid.ColumnSpan="4" Maximum="100" Value="0"
+                         IsIndeterminate="{x:Bind local:MainWindow.Either(ViewModel.IsBusy, ViewModel.IsUpdating), Mode=OneWay}"
+                         AutomationProperties.Name="Progress" />
 
-            <TextBlock x:Name="StatusText" Grid.Row="1" VerticalAlignment="Center"
-                       Text="Paste a link to start." TextTrimming="CharacterEllipsis"
-                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <TextBlock x:Name="BatchStatus" Grid.Row="1" VerticalAlignment="Center"
+                       Text="{x:Bind ViewModel.BatchStatusText, Mode=OneWay}" TextTrimming="CharacterEllipsis"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                       AutomationProperties.AutomationId="BatchStatus"
+                       AutomationProperties.LiveSetting="Polite" />
 
             <Button x:Name="MoreButton" Grid.Row="1" Grid.Column="1" VerticalAlignment="Stretch"
-                    AutomationProperties.Name="More options" ToolTipService.ToolTip="More options">
+                    AutomationProperties.Name="More options"
+                    AutomationProperties.AutomationId="MoreButton"
+                    ToolTipService.ToolTip="More options">
                 <FontIcon Glyph="&#xE712;" FontSize="16" />
                 <Button.Flyout>
                     <MenuFlyout Placement="TopEdgeAlignedRight">
-                        <MenuFlyoutSubItem Text="Theme">
+                        <MenuFlyoutSubItem Text="Theme" AutomationProperties.AutomationId="ThemeMenu">
                             <MenuFlyoutSubItem.Icon>
                                 <FontIcon Glyph="&#xE790;" />
                             </MenuFlyoutSubItem.Icon>
-                            <RadioMenuFlyoutItem x:Name="ThemeSystemItem" Text="Same as Windows" GroupName="Theme" Tag="system" Click="ThemeItem_Click" />
-                            <RadioMenuFlyoutItem x:Name="ThemeLightItem" Text="Light" GroupName="Theme" Tag="light" Click="ThemeItem_Click" />
-                            <RadioMenuFlyoutItem x:Name="ThemeDarkItem" Text="Dark" GroupName="Theme" Tag="dark" Click="ThemeItem_Click" />
+                            <RadioMenuFlyoutItem x:Name="ThemeSystemItem" Text="Same as Windows" GroupName="Theme" Tag="system"
+                                                 Click="ThemeItem_Click" AutomationProperties.AutomationId="ThemeSystemItem" />
+                            <RadioMenuFlyoutItem x:Name="ThemeLightItem" Text="Light" GroupName="Theme" Tag="light"
+                                                 Click="ThemeItem_Click" AutomationProperties.AutomationId="ThemeLightItem" />
+                            <RadioMenuFlyoutItem x:Name="ThemeDarkItem" Text="Dark" GroupName="Theme" Tag="dark"
+                                                 Click="ThemeItem_Click" AutomationProperties.AutomationId="ThemeDarkItem" />
                         </MenuFlyoutSubItem>
-                        <MenuFlyoutItem x:Name="UpdateMenuItem" Text="Update downloader" Click="UpdateMenuItem_Click"
+                        <MenuFlyoutItem x:Name="UpdateMenuItem" Text="Update downloader"
+                                        Command="{x:Bind ViewModel.UpdateDownloaderCommand}"
+                                        AutomationProperties.AutomationId="UpdateMenuItem"
                                         ToolTipService.ToolTip="Get the latest yt-dlp. Fixes most download errors.">
                             <MenuFlyoutItem.Icon>
                                 <FontIcon Glyph="&#xE895;" />
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutItem x:Name="ClearHistoryMenuItem" Text="Clear download history"
+                                        Command="{x:Bind ViewModel.ClearHistoryCommand}"
+                                        AutomationProperties.AutomationId="ClearHistoryMenuItem">
+                            <MenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE81C;" />
                             </MenuFlyoutItem.Icon>
                         </MenuFlyoutItem>
                     </MenuFlyout>
                 </Button.Flyout>
             </Button>
 
-            <Button x:Name="DownloadButton" Grid.Row="1" Grid.Column="2" Style="{StaticResource AccentButtonStyle}"
-                    MinWidth="160" Padding="16,8" AutomationProperties.Name="Download MP3" Click="DownloadButton_Click">
+            <Button x:Name="CancelButton" Grid.Row="1" Grid.Column="2" VerticalAlignment="Stretch" MinWidth="96"
+                    Command="{x:Bind ViewModel.CancelCommand}"
+                    Visibility="{x:Bind local:MainWindow.VisibleIf(ViewModel.IsBusy), Mode=OneWay}"
+                    AutomationProperties.Name="Cancel"
+                    AutomationProperties.AutomationId="CancelButton"
+                    Content="Cancel" />
+
+            <Button x:Name="DownloadAllButton" Grid.Row="1" Grid.Column="3" Style="{StaticResource AccentButtonStyle}"
+                    MinWidth="160" Padding="16,8" Command="{x:Bind ViewModel.DownloadAllCommand}"
+                    AutomationProperties.Name="Download all"
+                    AutomationProperties.AutomationId="DownloadAllButton">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <FontIcon Glyph="&#xE896;" FontSize="16" />
-                    <TextBlock Text="Download MP3" />
+                    <TextBlock Text="Download all" />
                 </StackPanel>
             </Button>
         </Grid>
