@@ -141,7 +141,7 @@ public partial class SongItemViewModel : ObservableObject
             : Storage.HistoryText.Describe(_history.Find(VideoId), _fileExists, CultureInfo.CurrentCulture);
 
     private void UpdateSizeText() =>
-        SizeText = Duration is { } seconds ? "About " + SizeEstimate.Format(seconds, _kbps) : "";
+        SizeText = Duration is { } seconds ? "About " + SizeEstimate.Format(seconds, _kbps, CultureInfo.CurrentCulture) : "";
 
     private void ClearLoaded()
     {

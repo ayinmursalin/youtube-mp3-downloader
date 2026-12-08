@@ -38,7 +38,7 @@ public class YtDlpJsonTests
         return sb.Append("]}").ToString();
     }
 
-    private static string Id(int i) => i.ToString("D11");
+    private static string Id(int i) => i.ToString("D11", System.Globalization.CultureInfo.InvariantCulture);
 
     [Fact]
     public void Playlist_skips_invalid_ids()

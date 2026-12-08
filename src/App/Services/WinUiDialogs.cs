@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Mp3Downloader.Core.ViewModels;
@@ -7,6 +8,8 @@ using Mp3Downloader.Views;
 namespace Mp3Downloader.Services;
 
 /// <summary>ContentDialogs shown over the main window. Set <see cref="Root"/> once the window exists.</summary>
+[SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable",
+    Justification = "One instance lives as long as the app; the semaphore has no wait handle to release (AvailableWaitHandle is never used).")]
 public sealed class WinUiDialogs : IDialogs
 {
     // WinUI allows one open ContentDialog per window; a second ShowAsync throws. Later ones wait their turn.

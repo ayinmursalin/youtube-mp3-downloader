@@ -10,7 +10,7 @@ using Mp3Downloader.Core.YtDlp;
 namespace Mp3Downloader.Core.ViewModels;
 
 /// <summary>The song list: rows, duplicate detection and the playlist picker.</summary>
-public partial class BatchViewModel : ObservableObject, IDisposable
+public sealed partial class BatchViewModel : ObservableObject, IDisposable
 {
     public const int MaxSongs = 10;
     private const int PlaylistLimit = 100;
@@ -91,8 +91,12 @@ public partial class BatchViewModel : ObservableObject, IDisposable
 
     private CancellationTokenSource? _batchCts;
 
-    protected CancellationToken Token => _cts.Token;
+    private CancellationToken Token => _cts.Token;
 
+    /// <summary>
+    /// Stops info loads and updates. The token source is cancelled, not disposed: continuations still
+    /// pending after this read <see cref="Token"/>.
+    /// </summary>
     public void Dispose() => _cts.Cancel();
 
     partial void OnKbpsChanged(int value)
