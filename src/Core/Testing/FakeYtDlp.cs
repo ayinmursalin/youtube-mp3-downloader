@@ -28,11 +28,15 @@ public sealed class FakeYtDlp : IYtDlp
             : throw new YtDlpException("Video unavailable");
     }
 
-    public Task<PlaylistInfo> GetPlaylistAsync(string playlistId, int maxEntries, CancellationToken ct)
+    /// <summary>Awaited at the start of each playlist fetch so a test can act while it loads.</summary>
+    public Func<Task>? OnGetPlaylist { get; set; }
+
+    public async Task<PlaylistInfo> GetPlaylistAsync(string playlistId, int maxEntries, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
+        if (OnGetPlaylist is not null) await OnGetPlaylist().WaitAsync(ct);
         return Playlists.TryGetValue(playlistId, out var info)
-            ? Task.FromResult(info)
+            ? info
             : throw new YtDlpException("Playlist unavailable");
     }
 

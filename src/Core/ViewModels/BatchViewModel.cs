@@ -14,6 +14,9 @@ public partial class BatchViewModel : ObservableObject, IDisposable
 {
     public const int MaxSongs = 10;
     private const int PlaylistLimit = 100;
+    private const string EmptyHint = "Paste a link to start. Add up to 10 songs or pick from a playlist.";
+    private const string BusyPlaylistText =
+        "Playlist not opened: songs are downloading. Press Enter to try again when they finish.";
 
     private readonly IYtDlp _ytDlp;
     private readonly IDownloadHistory _history;
@@ -50,8 +53,12 @@ public partial class BatchViewModel : ObservableObject, IDisposable
         Folder = saved.Folder is { Length: > 0 } dir && Directory.Exists(dir)
             ? dir
             : Environment.GetFolderPath(Environment.SpecialFolder.MyMusic);
+        Theme = saved.Theme;
         AddRowCore();
+        _started = true; // from here on, choices are remembered as they change
     }
+
+    private readonly bool _started;
 
     public ObservableCollection<SongItemViewModel> Items { get; } = [];
 
@@ -64,6 +71,15 @@ public partial class BatchViewModel : ObservableObject, IDisposable
 
     [ObservableProperty] public partial string Folder { get; set; } = "";
     [ObservableProperty] public partial bool OpenFolder { get; set; }
+
+    /// <summary>"system", "light" or "dark"; the view applies it.</summary>
+    [ObservableProperty] public partial string Theme { get; set; } = "system";
+
+    /// <summary>True while a saved row is in the list ("Clear finished" applies).</summary>
+    [ObservableProperty] public partial bool HasFinished { get; private set; }
+
+    /// <summary>What to do first, while no song is in the list; null otherwise.</summary>
+    [ObservableProperty] public partial string? HintText { get; private set; }
 
     /// <summary>Set while yt-dlp updates itself; blocks starting a batch.</summary>
     [ObservableProperty] public partial bool IsUpdating { get; set; }
@@ -80,7 +96,48 @@ public partial class BatchViewModel : ObservableObject, IDisposable
     partial void OnKbpsChanged(int value)
     {
         foreach (var item in Items) item.ApplyQuality(value);
+        Remember(s => s with { Kbps = value });
     }
+
+    partial void OnOpenFolderChanged(bool value) => Remember(s => s with { OpenFolder = value });
+
+    partial void OnThemeChanged(string value) => Remember(s => s with { Theme = value });
+
+    /// <summary>A folder picked with Browse is remembered at once (typing waits for Download all).</summary>
+    public void ChooseFolder(string path)
+    {
+        Folder = path;
+        Remember(s => s with { Folder = path });
+    }
+
+    /// <summary>Saves a choice right away; a settings file that can't be written keeps it for this session only.</summary>
+    private void Remember(Func<AppSettings, AppSettings> change)
+    {
+        if (!_started) return;
+        try
+        {
+            _settings.Save(change(_settings.Load()));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Folder and quality are saved again with the next download.
+        }
+    }
+
+    /// <summary>Startup check of the tools next to the app; the view passes in what it found.</summary>
+    public void ReportMissingTools(bool ytDlpMissing, bool ffmpegMissing)
+    {
+        if (ytDlpMissing)
+            CurrentNotice = new Notice(NoticeKind.Error, "yt-dlp.exe is missing",
+                "Put yt-dlp.exe in the same folder as this app, then restart it.");
+        else if (ffmpegMissing)
+            CurrentNotice = new Notice(NoticeKind.Warning, "ffmpeg isn't installed",
+                "It's needed to make MP3s. Install it with: winget install Gyan.FFmpeg. Or put ffmpeg.exe next to this app. Then restart.");
+    }
+
+    /// <summary>Paste found no text on the clipboard.</summary>
+    public void ReportNothingToPaste() =>
+        CurrentNotice = new Notice(NoticeKind.Info, "Nothing to paste", "Copy a YouTube link first, then select Paste.");
 
     partial void OnIsBusyChanged(bool value)
     {
@@ -212,12 +269,13 @@ public partial class BatchViewModel : ObservableObject, IDisposable
         try
         {
             var info = await _ytDlp.GetPlaylistAsync(playlistId, PlaylistLimit, ct);
+            if (IsBusy) return; // a batch started meanwhile: the list stays locked
             var selection = await PickAsync(info, MaxSongs - InUse().Count(), InUse().ToList());
-            if (selection is { Count: > 0 })
+            if (selection is { Count: > 0 } && !IsBusy)
                 await AddSongsAfterAsync(row, selection, ct);
         }
         catch (OperationCanceledException) { }
-        catch (YtDlpException ex)
+        catch (Exception ex)
         {
             row.StatusText = "Couldn't load this playlist: " + ex.Message;
         }
@@ -425,11 +483,21 @@ public partial class BatchViewModel : ObservableObject, IDisposable
         try
         {
             var info = await _ytDlp.GetPlaylistAsync(playlistId, PlaylistLimit, ct);
+            if (IsBusy)
+            {
+                item.MarkLoadFailed(BusyPlaylistText); // a batch started meanwhile: the list stays locked
+                return;
+            }
             var others = InUse().Where(i => !ReferenceEquals(i, item)).ToList();
             var selection = await PickAsync(info, MaxSongs - others.Count, others);
             if (selection is not { Count: > 0 })
             {
                 item.Clear();
+                return;
+            }
+            if (IsBusy)
+            {
+                item.MarkLoadFailed(BusyPlaylistText);
                 return;
             }
 
@@ -440,8 +508,9 @@ public partial class BatchViewModel : ObservableObject, IDisposable
         {
             item.Clear();
         }
-        catch (YtDlpException ex)
+        catch (Exception ex)
         {
+            // yt-dlp errors, and anything the picker dialog throws: the row says so, nothing is left hanging
             item.MarkLoadFailed("Couldn't load this playlist: " + ex.Message);
         }
     }
@@ -532,6 +601,8 @@ public partial class BatchViewModel : ObservableObject, IDisposable
     private void Recount()
     {
         FreeSlots = MaxSongs - InUse().Count();
+        HasFinished = Items.Any(i => i.State == SongState.Saved);
+        HintText = FreeSlots == MaxSongs ? EmptyHint : null;
         CanAddRow = Items.Count < MaxSongs;
         AddRowCommand.NotifyCanExecuteChanged();
         DownloadAllCommand.NotifyCanExecuteChanged();

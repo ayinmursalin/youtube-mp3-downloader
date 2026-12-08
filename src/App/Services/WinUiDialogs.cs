@@ -9,6 +9,9 @@ namespace Mp3Downloader.Services;
 /// <summary>ContentDialogs shown over the main window. Set <see cref="Root"/> once the window exists.</summary>
 public sealed class WinUiDialogs : IDialogs
 {
+    // WinUI allows one open ContentDialog per window; a second ShowAsync throws. Later ones wait their turn.
+    private readonly SemaphoreSlim _oneAtATime = new(1, 1);
+
     public FrameworkElement? Root { get; set; }
 
     public async Task<ConflictChoice> AskReplaceAsync(IReadOnlyList<string> fileNames)
@@ -16,7 +19,7 @@ public sealed class WinUiDialogs : IDialogs
         var content = fileNames.Count == 1
             ? $"{fileNames[0]} is already in this folder."
             : $"These files are already in this folder:\n{string.Join("\n", fileNames)}";
-        var dialog = Prepare(new ContentDialog
+        var dialog = new ContentDialog
         {
             Title = fileNames.Count == 1 ? "Replace the existing file?" : "Replace the existing files?",
             Content = new ScrollViewer { Content = new TextBlock { Text = content, TextWrapping = TextWrapping.Wrap }, MaxHeight = 240 },
@@ -24,8 +27,8 @@ public sealed class WinUiDialogs : IDialogs
             SecondaryButtonText = "Skip those",
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Close, // Enter never overwrites files
-        });
-        return await dialog.ShowAsync() switch
+        };
+        return await ShowAsync(dialog) switch
         {
             ContentDialogResult.Primary => ConflictChoice.Replace,
             ContentDialogResult.Secondary => ConflictChoice.Skip,
@@ -35,24 +38,37 @@ public sealed class WinUiDialogs : IDialogs
 
     public async Task<IReadOnlyList<PlaylistEntry>?> PickPlaylistSongsAsync(PlaylistPickerViewModel picker)
     {
-        var dialog = Prepare(new PlaylistPickerDialog(picker));
-        return await dialog.ShowAsync() == ContentDialogResult.Primary ? picker.Selected : null;
+        return await ShowAsync(new PlaylistPickerDialog(picker)) == ContentDialogResult.Primary ? picker.Selected : null;
     }
 
     public async Task<bool> ConfirmClearHistoryAsync()
     {
-        var dialog = Prepare(new ContentDialog
+        var dialog = new ContentDialog
         {
             Title = "Clear download history?",
             Content = "Songs will no longer show when they were downloaded. Your MP3 files stay where they are.",
             PrimaryButtonText = "Clear history",
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Primary,
-        });
-        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+        };
+        return await ShowAsync(dialog) == ContentDialogResult.Primary;
     }
 
-    private T Prepare<T>(T dialog) where T : ContentDialog
+    /// <summary>Shows one dialog at a time, prepared when its turn comes (so it gets the current theme).</summary>
+    private async Task<ContentDialogResult> ShowAsync(ContentDialog dialog)
+    {
+        await _oneAtATime.WaitAsync();
+        try
+        {
+            return await Prepare(dialog).ShowAsync();
+        }
+        finally
+        {
+            _oneAtATime.Release();
+        }
+    }
+
+    private ContentDialog Prepare(ContentDialog dialog)
     {
         var root = Root ?? throw new InvalidOperationException("Dialogs need the main window first.");
         dialog.XamlRoot = root.XamlRoot;

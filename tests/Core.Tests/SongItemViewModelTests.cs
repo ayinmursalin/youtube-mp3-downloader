@@ -36,6 +36,32 @@ public sealed class SongItemViewModelTests : IDisposable
         new(_yt, _history, new ImmediateDispatcher(), fileExists ?? (_ => true));
 
     [Fact]
+    public async Task DisplayTitle_is_the_cleaned_title_while_Title_stays_raw()
+    {
+        var vm = Make();
+        vm.Url = WatchUrl;
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        await vm.LoadAsync(CancellationToken.None);
+
+        Assert.Equal("ARTIST - Song [Official Video]", vm.Title);
+        Assert.Equal(TitleCleaner.Clean("ARTIST - Song [Official Video]"), vm.DisplayTitle);
+        Assert.Equal("ARTIST - Song", vm.DisplayTitle); // mixed case is not re-cased (R2)
+        Assert.Contains(nameof(vm.DisplayTitle), changed);
+    }
+
+    [Fact]
+    public void DisplayTitle_falls_back_to_the_raw_title_when_cleaning_leaves_nothing()
+    {
+        var vm = Make();
+
+        vm.Title = "[Official Video]";
+
+        Assert.Equal("[Official Video]", vm.DisplayTitle);
+    }
+
+    [Fact]
     public async Task Loading_a_video_goes_Loading_then_Ready_with_cleaned_file_name_and_size()
     {
         var vm = Make();

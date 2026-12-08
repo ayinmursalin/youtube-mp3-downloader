@@ -2,11 +2,12 @@ using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using Microsoft.UI;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
-using Mp3Downloader.Core.Storage;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Mp3Downloader.Core.ViewModels;
 using Mp3Downloader.Views;
 using Windows.Graphics;
@@ -17,32 +18,33 @@ namespace Mp3Downloader;
 /// <summary>The view: binds to <see cref="BatchViewModel"/>; owns only theme, window and picker plumbing.</summary>
 public sealed partial class MainWindow : Window
 {
-    private readonly ISettingsStore _settings;
-    private readonly bool _loading;
+    private const int WidthDip = 720;
+    private const int MinHeightDip = 480;
+
     private bool _closeAfterCancel;
 
-    public MainWindow(BatchViewModel viewModel, ISettingsStore settings)
+    public MainWindow(BatchViewModel viewModel)
     {
         ViewModel = viewModel;
-        _settings = settings;
-        _loading = true;
         InitializeComponent();
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
-        SizeAndCenter(720, 800);
+        SizeAndCenter(WidthDip, 600); // the height then follows the list (see FitHeightToList)
 
         // RadioButtons doesn't report a selection made before the window shows, so the view model holds it.
         QualityButtons.SelectedIndex = ViewModel.Kbps switch { 128 => 0, 320 => 2, _ => 1 };
-        ApplyTheme(settings.Load().Theme);
+        ApplyTheme(ViewModel.Theme);
         Root.ActualThemeChanged += (_, _) => UpdateTitleBarButtons(); // Windows switched light/dark
-        _loading = false;
 
         ViewModel.PropertyChanged += ViewModel_PropertyChanged;
         ViewModel.Items.CollectionChanged += Items_CollectionChanged;
         foreach (var item in ViewModel.Items) item.PropertyChanged += Item_PropertyChanged;
         ShowNotice(ViewModel.CurrentNotice);
+
+        Root.Loaded += (_, _) => WatchListHeight();
+        AppWindow.Changed += AppWindow_Changed;
 
         AppWindow.Closing += AppWindow_Closing;
         Closed += (_, _) =>
@@ -64,6 +66,7 @@ public sealed partial class MainWindow : Window
         if (args.InRecycleQueue) return;
         if (args.ItemContainer.ContentTemplateRoot is SongRow row) row.Batch = ViewModel;
         AutomationProperties.SetName(args.ItemContainer, "Song");
+        if (_watchedContainers.Add(args.ItemContainer)) args.ItemContainer.SizeChanged += (_, _) => QueueFit();
     }
 
     private void Items_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
@@ -72,32 +75,23 @@ public sealed partial class MainWindow : Window
             item.PropertyChanged -= Item_PropertyChanged;
         foreach (SongItemViewModel item in e.NewItems ?? Array.Empty<SongItemViewModel>())
             item.PropertyChanged += Item_PropertyChanged;
-        UpdateClearFinished();
+        QueueFit();
     }
 
     private void Item_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(SongItemViewModel.State)) UpdateClearFinished();
         // A pasted duplicate highlights the row that already has it: make sure it's on screen.
         // Deferred: the cleared link box asks to stay in view on the next layout pass.
         if (e.PropertyName == nameof(SongItemViewModel.IsHighlighted) && sender is SongItemViewModel { IsHighlighted: true } row)
-            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => SongList.ScrollIntoView(row));
+            DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => SongList.ScrollIntoView(row));
     }
-
-    /// <summary>"Clear finished" only appears once something is saved.</summary>
-    private void UpdateClearFinished() =>
-        ClearFinishedButton.Visibility = ViewModel.Items.Any(i => i.State == SongState.Saved)
-            ? Visibility.Visible
-            : Visibility.Collapsed;
 
     // ---------- Quality / folder / checkbox ----------
 
     private void QualityButtons_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_loading || e.AddedItems.FirstOrDefault() is not RadioButton { Tag: string tag }) return;
-        var kbps = int.Parse(tag, System.Globalization.CultureInfo.InvariantCulture);
-        ViewModel.Kbps = kbps;
-        Remember(s => s with { Kbps = kbps });
+        if (e.AddedItems.FirstOrDefault() is RadioButton { Tag: string tag })
+            ViewModel.Kbps = int.Parse(tag, System.Globalization.CultureInfo.InvariantCulture);
     }
 
     private async void BrowseButton_Click(object sender, RoutedEventArgs e)
@@ -107,8 +101,7 @@ public sealed partial class MainWindow : Window
         WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
         var folder = await picker.PickSingleFolderAsync();
         if (folder is null || ViewModel.IsBusy) return;
-        ViewModel.Folder = folder.Path;
-        Remember(s => s with { Folder = folder.Path });
+        ViewModel.ChooseFolder(folder.Path);
     }
 
     private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -118,23 +111,9 @@ public sealed partial class MainWindow : Window
             case nameof(BatchViewModel.CurrentNotice):
                 ShowNotice(ViewModel.CurrentNotice);
                 break;
-            case nameof(BatchViewModel.OpenFolder):
-                var open = ViewModel.OpenFolder;
-                Remember(s => s with { OpenFolder = open });
+            case nameof(BatchViewModel.Theme):
+                ApplyTheme(ViewModel.Theme);
                 break;
-        }
-    }
-
-    /// <summary>Saves a preference right away, as the app always has; a locked file just skips it.</summary>
-    private void Remember(Func<AppSettings, AppSettings> change)
-    {
-        try
-        {
-            _settings.Save(change(_settings.Load()));
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // a preference that can't be saved now is saved with the next download
         }
     }
 
@@ -180,9 +159,7 @@ public sealed partial class MainWindow : Window
 
     private void ThemeItem_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not RadioMenuFlyoutItem { Tag: string theme }) return;
-        ApplyTheme(theme);
-        Remember(s => s with { Theme = theme });
+        if (sender is RadioMenuFlyoutItem { Tag: string theme }) ViewModel.Theme = theme; // applied via PropertyChanged
     }
 
     /// <summary>"system" follows Windows; "light"/"dark" force that theme for this app only.</summary>
@@ -245,6 +222,99 @@ public sealed partial class MainWindow : Window
 
     // ---------- Window size ----------
 
+    private readonly HashSet<SelectorItem> _watchedContainers = [];
+    private ScrollViewer? _listScroller;
+    private bool _fitQueued;
+    private bool _fitToList = true;   // until the user resizes the window themselves
+    private bool _centerOnFit = true; // the first fit also centres the window
+    private SizeInt32 _lastFitSize;
+
+    /// <summary>Re-fits whenever a row changes size, rows come and go, or the list's space changes (notices).</summary>
+    private void WatchListHeight()
+    {
+        _listScroller = FindChild<ScrollViewer>(SongList);
+        if (_listScroller is null) return;
+        _listScroller.RegisterPropertyChangedCallback(ScrollViewer.ViewportHeightProperty, (_, _) => QueueFit());
+        QueueFit();
+    }
+
+    /// <summary>Height the rows need (the scroll extent never reports less than the visible space).</summary>
+    private double ListContentHeight()
+    {
+        double sum = 0;
+        var realized = 0;
+        for (var i = 0; i < ViewModel.Items.Count; i++)
+        {
+            if (SongList.ContainerFromIndex(i) is FrameworkElement row)
+            {
+                sum += row.ActualHeight;
+                realized++;
+            }
+        }
+        if (realized > 0 && realized < ViewModel.Items.Count)
+            sum += (ViewModel.Items.Count - realized) * (sum / realized); // rows not laid out yet: assume average
+        return sum + SongList.Padding.Top + SongList.Padding.Bottom;
+    }
+
+    private void QueueFit()
+    {
+        if (_fitQueued || !_fitToList) return;
+        _fitQueued = true;
+        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+        {
+            _fitQueued = false;
+            FitHeightToList();
+        });
+    }
+
+    /// <summary>
+    /// The window is as tall as its songs need: no empty space under one row, and it grows with
+    /// each song until the screen is full, after which the list scrolls.
+    /// </summary>
+    private void FitHeightToList()
+    {
+        if (!_fitToList || _listScroller is null || Root.XamlRoot is null) return;
+        if (AppWindow.Presenter is OverlappedPresenter { State: not OverlappedPresenterState.Restored }) return;
+
+        var slackDip = _listScroller.ViewportHeight - ListContentHeight(); // > 0: empty space under the rows
+        var scale = Root.XamlRoot.RasterizationScale;
+        var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
+        var current = AppWindow.Size;
+        var height = Math.Clamp(current.Height - (int)Math.Round(slackDip * scale),
+            (int)(MinHeightDip * scale), (int)(area.Height * 0.92));
+        if (Math.Abs(height - current.Height) > 1)
+        {
+            _lastFitSize = new SizeInt32(current.Width, height);
+            AppWindow.Resize(_lastFitSize);
+        }
+
+        var pos = AppWindow.Position;
+        var top = _centerOnFit
+            ? area.Y + (area.Height - height) / 2
+            : Math.Min(pos.Y, area.Y + area.Height - height); // keep the bottom on screen
+        _centerOnFit = false;
+        if (top != pos.Y) AppWindow.Move(new PointInt32(pos.X, Math.Max(area.Y, top)));
+    }
+
+    private void AppWindow_Changed(AppWindow sender, AppWindowChangedEventArgs args)
+    {
+        // A size we didn't set means the user resized the window: leave the height to them from now on.
+        if (args.DidSizeChange && _listScroller is not null && sender.Size.Height != _lastFitSize.Height
+            && sender.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Restored })
+            _fitToList = false;
+    }
+
+    private static T? FindChild<T>(DependencyObject parent) where T : DependencyObject
+    {
+        for (var i = 0; i < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(parent, i);
+            if (child is T found) return found;
+            if (FindChild<T>(child) is { } deeper) return deeper;
+        }
+        return null;
+    }
+
     private void SizeAndCenter(int width, int height)
     {
         var scale = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
@@ -253,7 +323,7 @@ public sealed partial class MainWindow : Window
         if (AppWindow.Presenter is OverlappedPresenter presenter)
         {
             presenter.PreferredMinimumWidth = (int)(600 * scale);
-            presenter.PreferredMinimumHeight = (int)(600 * scale);
+            presenter.PreferredMinimumHeight = (int)(MinHeightDip * scale);
         }
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
         AppWindow.Move(new PointInt32(area.X + (area.Width - size.Width) / 2, area.Y + (area.Height - size.Height) / 2));

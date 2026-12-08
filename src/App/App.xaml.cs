@@ -23,8 +23,8 @@ public partial class App : Application
 
     protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
-        Notice? startupProblem = null;
         IYtDlp ytDlp;
+        bool ytDlpMissing = false, ffmpegMissing = false;
         if (Environment.GetEnvironmentVariable(FakeBackendVariable) == "1")
         {
             ytDlp = CreateFakeBackend();
@@ -34,30 +34,23 @@ public partial class App : Application
             var exe = Path.Combine(AppContext.BaseDirectory, "yt-dlp.exe");
             var ffmpegDir = FfmpegLocator.FindDir(AppContext.BaseDirectory, Environment.GetEnvironmentVariable("PATH"));
             ytDlp = new YtDlpClient(exe, ffmpegDir, AppPaths.WorkRoot);
-            if (!File.Exists(exe))
-                startupProblem = new Notice(NoticeKind.Error, "yt-dlp.exe is missing",
-                    "Put yt-dlp.exe in the same folder as this app, then restart it.");
-            else if (ffmpegDir is null)
-                startupProblem = new Notice(NoticeKind.Warning, "ffmpeg isn't installed",
-                    "It's needed to make MP3s. Install it with: winget install Gyan.FFmpeg. Or put ffmpeg.exe next to this app. Then restart.");
+            ytDlpMissing = !File.Exists(exe);
+            ffmpegMissing = ffmpegDir is null;
         }
 
-        var settings = new JsonSettingsStore(AppPaths.SettingsFile);
         var dialogs = new WinUiDialogs();
         var viewModel = new BatchViewModel(
             ytDlp,
             new JsonDownloadHistory(AppPaths.HistoryFile),
-            settings,
+            new JsonSettingsStore(AppPaths.SettingsFile),
             dialogs,
             new WinUiShell(),
             new DispatcherQueueDispatcher(DispatcherQueue.GetForCurrentThread()),
             TimeProvider.System,
-            File.Exists)
-        {
-            CurrentNotice = startupProblem,
-        };
+            File.Exists);
+        viewModel.ReportMissingTools(ytDlpMissing, ffmpegMissing);
 
-        _window = new MainWindow(viewModel, settings);
+        _window = new MainWindow(viewModel);
         dialogs.Root = _window.DialogRoot;
         _window.Activate();
 

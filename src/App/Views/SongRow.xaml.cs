@@ -77,8 +77,7 @@ public sealed partial class SongRow : UserControl
         }
         if (text.Length == 0)
         {
-            if (Batch is { } batch)
-                batch.CurrentNotice = new Notice(NoticeKind.Info, "Nothing to paste", "Copy a YouTube link first, then select Paste.");
+            Batch?.ReportNothingToPaste();
             return;
         }
         if (!ReferenceEquals(item, Item)) return;
@@ -86,13 +85,21 @@ public sealed partial class SongRow : UserControl
         Commit();
     }
 
-    private void Commit()
+    private async void Commit()
     {
         _typingPause.Stop();
         // The batch locks rows while it downloads; the view model doesn't check that itself.
         if (Item is not { } item || Batch is not { IsBusy: false } batch) return;
         if (string.IsNullOrWhiteSpace(item.Url) || item.State == SongState.Loading) return;
-        _ = batch.OnUrlCommittedAsync(item);
+        try
+        {
+            await batch.OnUrlCommittedAsync(item); // reports its own failures on the row
+        }
+        catch (Exception ex)
+        {
+            // Never let a commit take the app down; the row keeps whatever state it reached.
+            System.Diagnostics.Debug.WriteLine($"Link commit failed: {ex}");
+        }
     }
 
     // ---------- Visual states ----------
@@ -119,6 +126,8 @@ public sealed partial class SongRow : UserControl
         if (e.PropertyName is nameof(SongItemViewModel.State) or nameof(SongItemViewModel.HasNameConflict)
             or nameof(SongItemViewModel.IsHighlighted))
             UpdateStates(useTransitions: true);
+        if (e.PropertyName == nameof(SongItemViewModel.State) && Item?.State == SongState.Ready && HasFocusInside())
+            DispatcherQueue.TryEnqueue(() => FileNameBox.Focus(FocusState.Programmatic)); // the link box just went away
     }
 
     private void UpdateStates(bool useTransitions)
@@ -134,6 +143,14 @@ public sealed partial class SongRow : UserControl
         VisualStateManager.GoToState(this, status, useTransitions);
         VisualStateManager.GoToState(this, item?.HasNameConflict == true ? "Conflict" : "NoConflict", useTransitions);
         VisualStateManager.GoToState(this, item?.IsHighlighted == true ? "Highlighted" : "NotHighlighted", useTransitions);
+    }
+
+    private bool HasFocusInside()
+    {
+        if (XamlRoot is null || FocusManager.GetFocusedElement(XamlRoot) is not DependencyObject focused) return false;
+        for (var node = focused; node is not null; node = VisualTreeHelper.GetParent(node))
+            if (ReferenceEquals(node, this)) return true;
+        return false;
     }
 
     // ---------- x:Bind helpers ----------

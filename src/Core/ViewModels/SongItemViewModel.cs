@@ -36,7 +36,10 @@ public partial class SongItemViewModel : ObservableObject
     [ObservableProperty] public partial SongState State { get; set; } = SongState.Empty;
     [ObservableProperty] public partial string? VideoId { get; set; }
     [ObservableProperty] public partial string? PlaylistId { get; set; }
-    [ObservableProperty] public partial string Title { get; set; } = "";
+    /// <summary>The raw YouTube title (kept for history).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DisplayTitle))]
+    public partial string Title { get; set; } = "";
     [ObservableProperty] public partial string? Channel { get; set; }
     [ObservableProperty] public partial double? Duration { get; set; }
     [ObservableProperty] public partial string? ThumbnailUrl { get; set; }
@@ -48,6 +51,9 @@ public partial class SongItemViewModel : ObservableObject
     [ObservableProperty] public partial string? SavedPath { get; set; }
     [ObservableProperty] public partial bool HasNameConflict { get; set; }
     [ObservableProperty] public partial bool IsHighlighted { get; set; }
+
+    /// <summary>The cleaned title shown in the row; the raw one when cleaning leaves nothing.</summary>
+    public string DisplayTitle => TitleCleaner.Clean(Title) is { Length: > 0 } clean ? clean : Title;
 
     public async Task LoadAsync(CancellationToken ct)
     {

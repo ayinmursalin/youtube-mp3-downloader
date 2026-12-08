@@ -41,11 +41,13 @@
                  Closed="MessageBar_Closed"
                  AutomationProperties.AutomationId="MessageBar" />
 
-        <!-- The songs: the one prominent surface. It hugs its rows and scrolls once they fill the space. -->
-        <Grid x:Name="ListSurface" Grid.Row="2" Margin="24,4,24,0" VerticalAlignment="Top"
+        <!-- The songs: the one prominent surface. The window's height follows it, so it never sits
+             in empty space; once the screen is full, the list scrolls. -->
+        <Grid x:Name="ListSurface" Grid.Row="2" Margin="24,4,24,0"
               Style="{StaticResource SongListSurfaceStyle}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
@@ -82,7 +84,14 @@
                 </ListView.ItemTemplate>
             </ListView>
 
-            <Grid Grid.Row="1" Padding="8,6" ColumnSpacing="8">
+            <!-- First run: what to do, lined up under the link box -->
+            <TextBlock Grid.Row="1" Margin="128,0,24,8" TextWrapping="Wrap"
+                       Text="{x:Bind ViewModel.HintText, Mode=OneWay}"
+                       Visibility="{x:Bind views:SongRow.VisibleIfText(ViewModel.HintText), Mode=OneWay, FallbackValue=Collapsed}"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                       AutomationProperties.AutomationId="HintText" />
+
+            <Grid Grid.Row="2" Padding="8,6" ColumnSpacing="8">
                 <Grid.Resources>
                     <ResourceDictionary>
                     <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="Transparent" />
@@ -105,7 +114,8 @@
                     </StackPanel>
                 </Button>
                 <Button x:Name="ClearFinishedButton" Grid.Column="2" Command="{x:Bind ViewModel.ClearFinishedCommand}"
-                        Visibility="Collapsed" Style="{StaticResource QuietButtonStyle}"
+                        Visibility="{x:Bind local:MainWindow.VisibleIf(ViewModel.HasFinished), Mode=OneWay}"
+                        Style="{StaticResource QuietButtonStyle}"
                         AutomationProperties.Name="Clear finished"
                         AutomationProperties.AutomationId="ClearFinishedButton"
                         ToolTipService.ToolTip="Remove saved songs from the list">

@@ -103,7 +103,7 @@
             </Grid>
 
             <!-- Once loaded: the song and the name it will be saved as -->
-            <TextBlock Text="{x:Bind Item.Title, Mode=OneWay}" Style="{StaticResource BodyStrongTextBlockStyle}"
+            <TextBlock Text="{x:Bind Item.DisplayTitle, Mode=OneWay}" Style="{StaticResource BodyStrongTextBlockStyle}"
                        TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
                        ToolTipService.ToolTip="{x:Bind Item.Title, Mode=OneWay}"
                        Visibility="{x:Bind views:SongRow.SongMode(Item.State), Mode=OneWay}"

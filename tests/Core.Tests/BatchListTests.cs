@@ -148,6 +148,82 @@ public sealed class BatchListTests : IDisposable
         Assert.Equal(0, _dialogs.PickerCalls);
     }
 
+    private const string BusyPlaylistText = "Playlist not opened: songs are downloading. Press Enter to try again when they finish.";
+
+    [Fact]
+    public async Task A_batch_that_starts_while_a_playlist_loads_keeps_the_picker_closed()
+    {
+        AddPlaylist("PL1", 3);
+        _yt.OnGetPlaylist = () => { _vm.IsBusy = true; return Task.CompletedTask; };
+
+        var row = await CommitAsync(YouTubeLinks.PlaylistUrl("PL1"));
+
+        Assert.Equal(0, _dialogs.PickerCalls);
+        Assert.Single(_vm.Items);
+        Assert.Equal(SongState.LoadFailed, row.State);
+        Assert.Equal(BusyPlaylistText, row.StatusText);
+        Assert.Equal(YouTubeLinks.PlaylistUrl("PL1"), row.Url);
+    }
+
+    [Fact]
+    public async Task A_batch_that_starts_while_the_picker_is_open_adds_no_rows()
+    {
+        AddPlaylist("PL1", 3);
+        _dialogs.Pick = p => { _vm.IsBusy = true; return p.Selected; };
+
+        var row = await CommitAsync(YouTubeLinks.PlaylistUrl("PL1"));
+
+        Assert.Single(_vm.Items);
+        Assert.Equal(SongState.LoadFailed, row.State);
+        Assert.Equal(BusyPlaylistText, row.StatusText);
+    }
+
+    [Fact]
+    public async Task A_picker_that_fails_marks_the_row_failed_instead_of_throwing()
+    {
+        AddPlaylist("PL1", 3);
+        _dialogs.Pick = _ => throw new InvalidOperationException("Only one dialog can be open.");
+
+        var row = await CommitAsync(YouTubeLinks.PlaylistUrl("PL1"));
+
+        Assert.Equal(SongState.LoadFailed, row.State);
+        Assert.Equal("Couldn't load this playlist: Only one dialog can be open.", row.StatusText);
+    }
+
+    [Fact]
+    public async Task ChoosePlaylistSongs_opens_no_picker_and_adds_no_rows_once_a_batch_has_started()
+    {
+        AddPlaylist("PL1", 4);
+        var row = await CommitAsync(YouTubeLinks.WatchUrl(Id(2)) + "&list=PL1");
+        var choose = (CommunityToolkit.Mvvm.Input.IAsyncRelayCommand<SongItemViewModel>)_vm.ChoosePlaylistSongsCommand;
+
+        _yt.OnGetPlaylist = () => { _vm.IsBusy = true; return Task.CompletedTask; };
+        await choose.ExecuteAsync(row);
+        Assert.Equal(0, _dialogs.PickerCalls);
+
+        _vm.IsBusy = false;
+        _yt.OnGetPlaylist = null;
+        _dialogs.Pick = p => { _vm.IsBusy = true; return p.Selected; };
+        await choose.ExecuteAsync(row);
+        Assert.Equal(1, _dialogs.PickerCalls);
+        Assert.Equal([row], _vm.Items);
+        Assert.Equal(SongState.Ready, row.State);
+    }
+
+    [Fact]
+    public async Task ChoosePlaylistSongs_with_a_failing_picker_does_not_throw()
+    {
+        AddPlaylist("PL1", 4);
+        var row = await CommitAsync(YouTubeLinks.WatchUrl(Id(2)) + "&list=PL1");
+        _dialogs.Pick = _ => throw new InvalidOperationException("Only one dialog can be open.");
+
+        await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand<SongItemViewModel>)_vm.ChoosePlaylistSongsCommand)
+            .ExecuteAsync(row);
+
+        Assert.Equal([row], _vm.Items);
+        Assert.Equal(SongState.Ready, row.State);
+    }
+
     [Fact]
     public async Task Picker_selection_never_pushes_the_list_past_ten_rows()
     {
