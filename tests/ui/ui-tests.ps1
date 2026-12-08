@@ -121,6 +121,18 @@ function Start-App {
     Invoke-Ui @('wait-for', 'AddLinkButton', '-t', '15000') | Out-Null
     Invoke-Ui @('set-value', 'FolderBox', $SaveDir) | Out-Null
     Invoke-Ui @('wait-for', 'FolderBox', '--value', $SaveDir, '-t', '3000') | Out-Null
+    # Safety guard: the view model must have committed the folder (it saves it to settings.json) before
+    # anything can download; otherwise the fake backend would write into the owner's Music folder.
+    $settingsFile = Join-Path $DataDir 'settings.json'
+    try {
+        Wait-Until {
+            (Test-Path -LiteralPath $settingsFile) -and
+            ((Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json).folder -eq $SaveDir)
+        } 'the save folder to be committed to settings.json' 5
+    } catch {
+        Stop-App
+        throw "Save-folder guard failed; app stopped before any test ran. $_"
+    }
 }
 
 # ---------- Row helpers (rows are list items; AutomationIds repeat per row) ----------
@@ -215,7 +227,7 @@ try {
         Invoke-Ui @('wait-for', 'PickerLimitText', '-t', '10000')
         Invoke-Ui @('wait-for', 'PickerLimitText', '--value', '10 of 10 selected', '-t', '3000')
         Save-Screenshot '04-picker.png'
-        Invoke-Ui @('invoke', 'Add songs')
+        Invoke-Ui @('invoke', 'PickerConfirm')
         Invoke-Ui @('wait-for', 'PickerLimitText', '--gone', '-t', '5000')
         Wait-Until {
             $rows = @(Get-Rows)

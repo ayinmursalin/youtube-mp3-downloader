@@ -95,6 +95,14 @@ public sealed class BatchPreferencesTests : IDisposable
         Assert.Equal(0, _settings.SaveCount);
     }
 
+    [Fact]
+    public void Typing_an_existing_folder_saves_it()
+    {
+        _vm.Folder = Path.GetTempPath();
+
+        Assert.Equal(Path.GetTempPath(), _settings.Current.Folder);
+    }
+
     [Theory]
     [InlineData(typeof(IOException))]
     [InlineData(typeof(UnauthorizedAccessException))]
