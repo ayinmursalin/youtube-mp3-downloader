@@ -103,4 +103,71 @@ public sealed class JsonSettingsStoreTests : IDisposable
         using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
         Assert.Equal("C:\\m", doc.RootElement.GetProperty("folder").GetString());
     }
+
+    private const string OwnersFile = "{\"folder\":\"G:\\\\Musics\",\"quality\":\"128\",\"theme\":\"dark\",\"future_key\":7}";
+
+    /// <summary>Another program holds the file open without sharing reads (sharing only delete/replace).</summary>
+    private FileStream HoldUnreadable(FileShare share) =>
+        new(FilePath, FileMode.Open, FileAccess.Read, share);
+
+    [Fact]
+    public void Save_never_writes_over_a_file_it_could_not_read()
+    {
+        File.WriteAllText(FilePath, OwnersFile);
+        var store = new JsonSettingsStore(FilePath);
+
+        using (HoldUnreadable(FileShare.Delete))
+            Assert.ThrowsAny<IOException>(() => store.Save(AppSettings.Default with { Kbps = 320 }));
+
+        Assert.Equal(OwnersFile, File.ReadAllText(FilePath));
+    }
+
+    [Fact]
+    public void Load_of_a_locked_file_gives_defaults_without_throwing()
+    {
+        File.WriteAllText(FilePath, OwnersFile);
+
+        using (HoldUnreadable(FileShare.None))
+            Assert.Equal(AppSettings.Default, new JsonSettingsStore(FilePath).Load());
+    }
+
+    [Fact]
+    public void Update_of_a_locked_file_throws_and_writes_nothing()
+    {
+        File.WriteAllText(FilePath, OwnersFile);
+        var store = new JsonSettingsStore(FilePath);
+
+        using (HoldUnreadable(FileShare.None))
+            Assert.ThrowsAny<IOException>(() => store.Update(s => s with { Kbps = 320 }));
+        using (HoldUnreadable(FileShare.Delete))
+            Assert.ThrowsAny<IOException>(() => store.Update(s => s with { Kbps = 320 }));
+
+        Assert.Equal(OwnersFile, File.ReadAllText(FilePath));
+    }
+
+    [Fact]
+    public void Update_changes_one_setting_and_keeps_the_rest_and_unknown_keys()
+    {
+        File.WriteAllText(FilePath, OwnersFile);
+
+        var result = new JsonSettingsStore(FilePath).Update(s => s with { Kbps = 320 });
+
+        var expected = new AppSettings(@"G:\Musics", 320, false, "dark", null);
+        Assert.Equal(expected, result);
+        Assert.Equal(expected, new JsonSettingsStore(FilePath).Load());
+        Assert.Contains("\"future_key\": 7", File.ReadAllText(FilePath));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("{broken")]
+    public void Update_treats_a_missing_or_damaged_file_as_defaults(string? content)
+    {
+        if (content is not null) File.WriteAllText(FilePath, content);
+
+        var result = new JsonSettingsStore(FilePath).Update(s => s with { Theme = "light" });
+
+        Assert.Equal(AppSettings.Default with { Theme = "light" }, result);
+        Assert.Equal(result, new JsonSettingsStore(FilePath).Load());
+    }
 }

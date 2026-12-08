@@ -133,6 +133,19 @@ public sealed class BatchMaintenanceTests : IDisposable
     }
 
     [Fact]
+    public async Task Manual_update_with_an_unreadable_settings_file_reports_updated_and_keeps_the_settings()
+    {
+        _settings.Current = _settings.Current with { Folder = @"G:\Musics", Theme = "dark", Kbps = 320 };
+        _settings.ReadError = new IOException("The file is in use.");
+        _yt.NextUpdate = new UpdateResult(true, "Updated to X");
+
+        await _vm.UpdateDownloaderCommand.ExecuteAsync(null);
+
+        Assert.Equal(new Notice(NoticeKind.Success, "Downloader updated", "Updated to X"), _vm.CurrentNotice);
+        Assert.Equal(AppSettings.Default with { Folder = @"G:\Musics", Theme = "dark", Kbps = 320 }, _settings.Current);
+    }
+
+    [Fact]
     public async Task Manual_update_reports_up_to_date()
     {
         _yt.NextUpdate = new UpdateResult(false, "Already latest");

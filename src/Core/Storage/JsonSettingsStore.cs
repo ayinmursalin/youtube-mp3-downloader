@@ -11,11 +11,21 @@ public sealed record AppSettings(string? Folder, int Kbps, bool OpenFolder, stri
 
 public interface ISettingsStore
 {
-    /// <summary>Never throws: a missing or damaged file gives defaults.</summary>
+    /// <summary>Never throws: a missing, damaged or unreadable file gives defaults (for startup).</summary>
     AppSettings Load();
 
-    /// <summary>Merges into the file, keeping unknown keys. IO errors propagate to the caller.</summary>
+    /// <summary>
+    /// Merges into the file, keeping unknown keys. IO errors propagate to the caller, including a file
+    /// that exists but can't be read: then nothing is written, so unknown keys are never lost.
+    /// </summary>
     void Save(AppSettings settings);
+
+    /// <summary>
+    /// Reads the file once, applies <paramref name="change"/> and writes the result; returns it. A file that
+    /// exists but can't be read (locked, no access) throws and nothing is written, so a passing read failure
+    /// never replaces the owner's settings with defaults. A missing or damaged file counts as defaults.
+    /// </summary>
+    AppSettings Update(Func<AppSettings, AppSettings> change);
 }
 
 /// <summary>Same file and keys as the earlier versions, so existing settings carry over.</summary>
@@ -25,19 +35,38 @@ public sealed class JsonSettingsStore(string filePath) : ISettingsStore
 
     public AppSettings Load()
     {
+        try
+        {
+            return FromObject(ReadObject());
+        }
+        catch
+        {
+            return AppSettings.Default; // unreadable right now: start with defaults, write nothing
+        }
+    }
+
+    public void Save(AppSettings settings) => Write(ReadObject(), settings);
+
+    public AppSettings Update(Func<AppSettings, AppSettings> change)
+    {
+        ArgumentNullException.ThrowIfNull(change);
         var o = ReadObject();
-        return new AppSettings(
+        var next = change(FromObject(o));
+        Write(o, next);
+        return next;
+    }
+
+    private static AppSettings FromObject(JsonObject o) =>
+        new(
             Folder: GetString(o, "folder"),
             Kbps: ReadKbps(o["quality"]),
             OpenFolder: o["open_folder"] is JsonValue b && b.TryGetValue<bool>(out var open) && open,
             Theme: GetString(o, "theme") is "light" or "dark" or "system" ? GetString(o, "theme")! : "system",
             LastUpdateCheck: DateTimeOffset.TryParse(GetString(o, "last_update_check"), CultureInfo.InvariantCulture,
                 DateTimeStyles.RoundtripKind, out var t) ? t : null);
-    }
 
-    public void Save(AppSettings settings)
+    private void Write(JsonObject o, AppSettings settings)
     {
-        var o = ReadObject();
         Set(o, "folder", settings.Folder);
         o["quality"] = settings.Kbps.ToString(CultureInfo.InvariantCulture);
         o["open_folder"] = settings.OpenFolder;
@@ -47,15 +76,26 @@ public sealed class JsonSettingsStore(string filePath) : ISettingsStore
         AtomicFile.WriteAllText(filePath, o.ToJsonString(Indented));
     }
 
+    /// <summary>The file's keys; empty on first run or for a damaged file. Throws when it exists but can't be read.</summary>
     private JsonObject ReadObject()
     {
+        string text;
         try
         {
-            return JsonNode.Parse(File.ReadAllText(filePath)) as JsonObject ?? new JsonObject();
+            text = File.ReadAllText(filePath);
         }
-        catch
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
-            return new JsonObject(); // first run or damaged file
+            return new JsonObject(); // first run
+        }
+
+        try
+        {
+            return JsonNode.Parse(text) as JsonObject ?? new JsonObject();
+        }
+        catch (JsonException)
+        {
+            return new JsonObject(); // damaged file: the next save rewrites it
         }
     }
 

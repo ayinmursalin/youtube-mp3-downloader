@@ -302,6 +302,60 @@ public sealed class BatchQueueTests : IDisposable
     }
 
     [Fact]
+    public async Task A_settings_file_that_cannot_be_read_does_not_stop_the_batch_or_lose_settings()
+    {
+        _settings.Current = _settings.Current with { OpenFolder = false, Theme = "dark", Folder = @"G:\Musics" };
+        _settings.ReadError = new IOException("The file is in use.");
+        await LoadRowsAsync(1);
+
+        await _vm.DownloadAllCommand.ExecuteAsync(null);
+
+        Assert.Equal(SongState.Saved, _vm.Items[0].State);
+        Assert.Equal(@"G:\Musics", _settings.Current.Folder);
+        Assert.Equal("dark", _settings.Current.Theme);
+    }
+
+    [Theory]
+    [InlineData(typeof(IOException))]
+    [InlineData(typeof(UnauthorizedAccessException))]
+    public async Task A_history_file_that_cannot_be_written_still_counts_the_song_as_saved(Type error)
+    {
+        await LoadRowsAsync(2);
+        _history.RecordError = (Exception)Activator.CreateInstance(error)!;
+
+        await _vm.DownloadAllCommand.ExecuteAsync(null);
+
+        Assert.All(_vm.Items, r =>
+        {
+            Assert.Equal(SongState.Saved, r.State);
+            Assert.Equal("Saved", r.StatusText);
+            Assert.True(File.Exists(r.SavedPath));
+        });
+        Assert.Equal(NoticeKind.Success, _vm.CurrentNotice!.Kind);
+        Assert.Equal("2 saved.", _vm.BatchStatusText);
+    }
+
+    [Fact]
+    public async Task The_quality_is_fixed_for_the_whole_batch()
+    {
+        await LoadRowsAsync(2);
+        var requests = new List<DownloadRequest>();
+        var inner = _yt.OnDownload;
+        _yt.OnDownload = r => { requests.Add(r); return inner!(r); };
+        var gate = Gate(1);
+        var started = Started(1);
+
+        var run = _vm.DownloadAllCommand.ExecuteAsync(null);
+        await started;
+        _vm.Kbps = 320;
+        gate.SetResult();
+        await run;
+
+        Assert.Equal([192, 192], requests.Select(r => r.Kbps));
+        Assert.Equal(192, _history.Find(Id(2))!.Kbps);
+    }
+
+    [Fact]
     public async Task Download_all_needs_a_runnable_row_and_is_blocked_while_updating()
     {
         Assert.False(_vm.DownloadAllCommand.CanExecute(null));

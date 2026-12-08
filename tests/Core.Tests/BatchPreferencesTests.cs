@@ -103,6 +103,23 @@ public sealed class BatchPreferencesTests : IDisposable
         Assert.Equal(Path.GetTempPath(), _settings.Current.Folder);
     }
 
+    [Fact]
+    public void A_settings_file_that_cannot_be_read_is_never_overwritten_with_defaults()
+    {
+        _settings.Current = _settings.Current with { Folder = @"G:\Musics", OpenFolder = true };
+        _settings.ReadError = new IOException("The file is in use.");
+
+        _vm.Kbps = 320;
+        _vm.Theme = "light";
+        _vm.ChooseFolder(Path.GetTempPath());
+
+        Assert.Equal(AppSettings.Default with { Folder = @"G:\Musics", OpenFolder = true, Theme = "dark" },
+            _settings.Current);
+        Assert.Equal(320, _vm.Kbps);
+        Assert.Equal("light", _vm.Theme);
+        Assert.Equal(Path.GetTempPath(), _vm.Folder);
+    }
+
     [Theory]
     [InlineData(typeof(IOException))]
     [InlineData(typeof(UnauthorizedAccessException))]

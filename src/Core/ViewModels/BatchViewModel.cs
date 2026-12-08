@@ -122,7 +122,7 @@ public partial class BatchViewModel : ObservableObject, IDisposable
         if (!_started) return;
         try
         {
-            _settings.Save(change(_settings.Load()));
+            _settings.Update(change); // reads once; an unreadable file throws and nothing is written
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -204,7 +204,8 @@ public partial class BatchViewModel : ObservableObject, IDisposable
         try
         {
             var result = await _ytDlp.UpdateAsync(Token);
-            _settings.Save(_settings.Load() with { LastUpdateCheck = _time.GetUtcNow() });
+            var checkedAt = _time.GetUtcNow();
+            Remember(s => s with { LastUpdateCheck = checkedAt }); // a settings file we can't touch just checks again next start
             return result;
         }
         catch (OperationCanceledException)
@@ -334,38 +335,32 @@ public partial class BatchViewModel : ObservableObject, IDisposable
             if (rows.Count == 0) return;
         }
 
-        // 4. Remember the choices.
-        try
-        {
-            Folder = folder;
-            _settings.Save(_settings.Load() with { Folder = folder, Kbps = Kbps });
-        }
-        catch (Exception)
-        {
-            // A settings file we can't write must not stop the downloads.
-        }
+        // 4. Remember the choices (a settings file we can't read or write must not stop the downloads).
+        var kbps = Kbps; // one quality for the whole batch
+        Folder = folder;
+        Remember(s => s with { Folder = folder, Kbps = kbps });
 
-        await RunBatchAsync(rows, names, folder);
+        await RunBatchAsync(rows, names, folder, kbps);
     }
 
     private async Task RunBatchAsync(
-        List<SongItemViewModel> rows, Dictionary<SongItemViewModel, string> names, string folder)
+        List<SongItemViewModel> rows, Dictionary<SongItemViewModel, string> names, string folder, int kbps)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(Token);
-        _batchCts = cts;
-        IsBusy = true;
-        CurrentNotice = null;
-        foreach (var row in rows)
-        {
-            row.State = SongState.Waiting;
-            row.StatusText = "Waiting";
-        }
-
         int saved = 0, failed = 0;
         var cancelled = false;
         string? lastSavedPath = null;
         try
         {
+            _batchCts = cts;
+            IsBusy = true;
+            CurrentNotice = null;
+            foreach (var row in rows)
+            {
+                row.State = SongState.Waiting;
+                row.StatusText = "Waiting";
+            }
+
             for (var i = 0; i < rows.Count; i++)
             {
                 var row = rows[i];
@@ -377,7 +372,7 @@ public partial class BatchViewModel : ObservableObject, IDisposable
                 var name = names[row];
                 row.FileName = name;
                 var request = new DownloadRequest(
-                    row.VideoId!, folder, name, Kbps, TitleCleaner.Split(name, row.Channel));
+                    row.VideoId!, folder, name, kbps, TitleCleaner.Split(name, row.Channel));
                 try
                 {
                     var path = await _ytDlp.DownloadAsync(
@@ -386,10 +381,9 @@ public partial class BatchViewModel : ObservableObject, IDisposable
                     row.SavedPath = path;
                     row.Percent = 100;
                     row.StatusText = "Saved";
-                    _history.Record(new HistoryEntry(row.VideoId!, row.Title, path, Kbps, _time.GetUtcNow()));
-                    row.RefreshHistory();
                     lastSavedPath = path;
                     saved++;
+                    RecordHistory(row, path, kbps);
                 }
                 catch (OperationCanceledException)
                 {
@@ -420,6 +414,20 @@ public partial class BatchViewModel : ObservableObject, IDisposable
         CurrentNotice = Summarize(saved, failed, cancelled, lastSavedPath);
         BatchStatusText = CurrentNotice.Text;
         if (OpenFolder && lastSavedPath is not null) _shell.ShowInFolder(lastSavedPath);
+    }
+
+    /// <summary>The MP3 is saved whatever happens here: a history file we can't write only loses the reminder.</summary>
+    private void RecordHistory(SongItemViewModel row, string path, int kbps)
+    {
+        try
+        {
+            _history.Record(new HistoryEntry(row.VideoId!, row.Title, path, kbps, _time.GetUtcNow()));
+            row.RefreshHistory();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The row stays Saved and counts as saved.
+        }
     }
 
     private Notice Summarize(int saved, int failed, bool cancelled, string? lastSavedPath)

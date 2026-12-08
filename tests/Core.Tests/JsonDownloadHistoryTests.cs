@@ -120,4 +120,35 @@ public sealed class JsonDownloadHistoryTests : IDisposable
     {
         Assert.Null(HistoryText.Describe(null, _ => true, System.Globalization.CultureInfo.GetCultureInfo("en-US")));
     }
+
+    [Fact]
+    public void A_history_file_that_could_not_be_read_at_start_is_not_overwritten_by_the_next_Record()
+    {
+        new JsonDownloadHistory(FilePath).Record(Entry("old"));
+        JsonDownloadHistory h;
+        using (new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.None))
+            h = new JsonDownloadHistory(FilePath);
+
+        h.Record(Entry("new"));
+
+        var reread = new JsonDownloadHistory(FilePath);
+        Assert.NotNull(reread.Find("old"));
+        Assert.NotNull(reread.Find("new"));
+        Assert.NotNull(h.Find("old"));
+    }
+
+    [Fact]
+    public void Record_refuses_to_write_while_the_history_file_still_cannot_be_read()
+    {
+        new JsonDownloadHistory(FilePath).Record(Entry("old"));
+        var before = File.ReadAllText(FilePath);
+
+        using (new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.Delete))
+        {
+            var h = new JsonDownloadHistory(FilePath);
+            Assert.ThrowsAny<IOException>(() => h.Record(Entry("new")));
+        }
+
+        Assert.Equal(before, File.ReadAllText(FilePath));
+    }
 }
