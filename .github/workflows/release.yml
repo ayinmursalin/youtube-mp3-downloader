@@ -1,0 +1,121 @@
+name: Release
+
+# Pushing a tag like v1.2.0 builds the installer and publishes a GitHub release.
+# Running it by hand (Actions > Release > Run workflow) is a dry run: it builds everything and
+# uploads the files as a workflow artifact, but publishes nothing.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Check version and pins
+        id: version
+        shell: pwsh
+        run: |
+          [xml]$proj = Get-Content src/App/YouTubeMP3Downloader.csproj
+          $version = ($proj.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1).Trim()
+          if (-not $version) { throw 'No <Version> in src/App/YouTubeMP3Downloader.csproj.' }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
+            throw "Tag $env:GITHUB_REF_NAME does not match <Version>$version</Version> in the app project."
+          }
+
+          # The third-party notices must name the yt-dlp and ffmpeg builds the scripts download.
+          function Get-Pin($script, $name) {
+            $ast = [Management.Automation.Language.Parser]::ParseFile((Resolve-Path $script), [ref]$null, [ref]$null)
+            ($ast.ParamBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -eq $name }).DefaultValue.SafeGetValue()
+          }
+          $notices = Get-Content installer/THIRD-PARTY-NOTICES.txt -Raw
+          foreach ($pin in (Get-Pin tools/get-yt-dlp.ps1 ReleaseTag), (Get-Pin tools/get-yt-dlp.ps1 Sha256),
+                           (Get-Pin installer/get-ffmpeg.ps1 ReleaseTag), (Get-Pin installer/get-ffmpeg.ps1 AssetName)) {
+            if (-not $notices.Contains($pin)) { throw "installer/THIRD-PARTY-NOTICES.txt does not mention '$pin'." }
+          }
+
+          "version=$version" >> $env:GITHUB_OUTPUT
+          Write-Host "Version $version"
+
+      - name: Get yt-dlp
+        shell: pwsh
+        run: ./tools/get-yt-dlp.ps1
+
+      - name: Unit tests
+        run: dotnet test YouTubeMP3Downloader.slnx -c Release
+
+      - name: Build installer
+        shell: pwsh
+        run: ./installer/build-installer.ps1
+
+      - name: Get third-party source code
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: ./installer/get-sources.ps1
+
+      - name: Collect release files
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $dist = New-Item -ItemType Directory -Path dist -Force
+          $installer = "installer/output/YouTubeMP3Downloader-Setup-$env:VERSION.exe"
+          if (-not (Test-Path $installer)) { throw "Expected installer not found: $installer" }
+          Copy-Item $installer $dist
+          Copy-Item installer/output/sources/*.tar.gz $dist
+
+          $sums = Get-ChildItem $dist -File | Sort-Object Name | ForEach-Object {
+            '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $_.Name
+          }
+          Set-Content dist/SHA256SUMS.txt $sums
+          $sums | Write-Host
+
+          $installerHash = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+          $ffmpeg = (Get-ChildItem $dist -Filter 'ffmpeg-*-source.tar.gz').Name
+          $ytdlp = (Get-ChildItem $dist -Filter 'yt-dlp-*-source.tar.gz').Name
+          (Get-Content .github/release-notes.md -Raw).
+            Replace('{{VERSION}}', $env:VERSION).
+            Replace('{{SHA256}}', $installerHash).
+            Replace('{{FFMPEG_SOURCE}}', $ffmpeg).
+            Replace('{{YTDLP_SOURCE}}', $ytdlp) | Set-Content release-notes.md
+
+      - name: Publish release
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $flags = @('--verify-tag', '--title', $env:GITHUB_REF_NAME, '--notes-file', 'release-notes.md', '--generate-notes')
+          if ($env:GITHUB_REF_NAME.Contains('-')) { $flags += '--prerelease' }
+          gh release create $env:GITHUB_REF_NAME @flags (Get-ChildItem dist -File).FullName
+          if ($LASTEXITCODE -ne 0) { throw "gh release create failed ($LASTEXITCODE)." }
+
+      - name: Upload dry-run files
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-dry-run
+          path: |
+            dist/
+            release-notes.md
+          retention-days: 7

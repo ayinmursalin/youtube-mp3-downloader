@@ -85,6 +85,24 @@ writes `installer\output\YouTubeMP3Downloader-Setup-<version>.exe`. The version 
 To sign the installer later, uncomment `SignTool=` in `installer\YouTubeMP3Downloader.iss` and
 pass `-SignCommand '<signtool command ending in $f>'` to `build-installer.ps1`.
 
+## Releasing
+
+Releases are built by GitHub Actions (`.github/workflows/release.yml`):
+
+1. Set the new `<Version>` in `src\App\YouTubeMP3Downloader.csproj` and commit it.
+2. Tag that commit with the same version and push the tag:
+   ```
+   git tag -a v1.2.0 -m "v1.2.0"
+   git push origin v1.2.0
+   ```
+
+The workflow checks that the tag matches `<Version>` and that `installer\THIRD-PARTY-NOTICES.txt`
+names the pinned yt-dlp and ffmpeg builds. It then runs the unit tests, builds the installer,
+downloads the matching yt-dlp and FFmpeg source code (`installer\get-sources.ps1`), and publishes
+a release with the installer, both source archives and `SHA256SUMS.txt`. A tag with a hyphen,
+such as `v1.2.0-beta.1`, becomes a pre-release. Running the workflow by hand from the Actions tab
+is a dry run: it builds the same files as a downloadable artifact but publishes nothing.
+
 ## Files
 
 - `src\App`: the WinUI 3 app (`YouTubeMP3Downloader.csproj`)
@@ -100,7 +118,9 @@ pass `-SignCommand '<signtool command ending in $f>'` to `build-installer.ps1`.
   the network run only with `YTMP3_ONLINE_TESTS=1`
 - `tests\ui\ui-tests.ps1`: UI tests against the published app with a fake backend
   (`pwsh tests\ui\ui-tests.ps1 -Target local`; needs the `winapp` CLI)
-- `installer\`: Inno Setup script, ffmpeg download script, installer build script, third-party notices
+- `installer\`: Inno Setup script, ffmpeg and third-party source download scripts, installer build
+  script, third-party notices
+- `.github\workflows\`: CI (`ci.yml`, build and unit tests) and releases (`release.yml`)
 - `assets\`: icon artwork and the script that renders it
 - `tools\get-yt-dlp.ps1`: downloads the pinned official `yt-dlp.exe` (SHA-256 verified) into `tools\`,
   from where the build copies it next to the app; `build.bat` runs it when the file is missing
@@ -110,17 +130,16 @@ pass `-SignCommand '<signtool command ending in $f>'` to `build-installer.ps1`.
 YouTube changes often. If downloads start failing, open the **⋯** menu (More options) next to **Download all**
 and choose **Update downloader**.
 
-## Before sharing publicly
+## Third-party source and updating the bundled tools
 
-The installer bundles an LGPL ffmpeg build, and BtbN deletes old dated builds. Before giving the
-installer to other people, archive the matching FFmpeg source (git tag/commit named in
-`installer\THIRD-PARTY-NOTICES.txt`) and the BtbN build scripts for that release, so you can honour
-the written offer in the notices (source on request).
+The installer bundles an LGPL ffmpeg build and the official `yt-dlp.exe`, which is licensed under
+GPLv3+ (yt-dlp's source is Unlicense, but its Windows executable bundles GPL code). Their source code
+has to go out with the installer. Releases built by the workflow attach it automatically. If you
+share an installer you built yourself, run `installer\get-sources.ps1` and share the two archives it
+writes to `installer\output\sources\` along with it. BtbN deletes old dated builds, so also keep the
+BtbN build scripts for that release, so you can honour the written offer in the notices.
 
-It also bundles the official `yt-dlp.exe`, which is licensed under GPLv3+ (yt-dlp's source is
-Unlicense, but its Windows executable bundles GPL code). Archive the yt-dlp source for the bundled
-release too (`yt-dlp.tar.gz` from the release page of the tag named in the notices) for the same
-written offer. To move to a newer yt-dlp release, update the tag and SHA-256 in
+To move to a newer yt-dlp release, update the tag and SHA-256 in
 `tools\get-yt-dlp.ps1` and `installer\THIRD-PARTY-NOTICES.txt`, run
 `tools\get-yt-dlp.ps1 -Force`, and refresh `installer\licenses\yt-dlp-THIRD_PARTY_LICENSES.txt`
 and `yt-dlp-LICENSE.txt` from that tag.
