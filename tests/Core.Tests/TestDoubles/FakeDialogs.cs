@@ -26,11 +26,15 @@ public sealed class FakeDialogs : IDialogs
         return Task.FromResult(ReplaceChoice);
     }
 
-    public Task<IReadOnlyList<PlaylistEntry>?> PickPlaylistSongsAsync(PlaylistPickerViewModel picker)
+    /// <summary>Awaited before Pick runs, so a test can hold the picker open (as if queued behind another dialog).</summary>
+    public Func<PlaylistPickerViewModel, Task>? HoldPicker { get; set; }
+
+    public async Task<IReadOnlyList<PlaylistEntry>?> PickPlaylistSongsAsync(PlaylistPickerViewModel picker)
     {
         LastPicker = picker;
         PickerCalls++;
-        return Task.FromResult(Pick(picker));
+        if (HoldPicker is not null) await HoldPicker(picker);
+        return Pick(picker);
     }
 
     public Task<bool> ConfirmClearHistoryAsync() => Task.FromResult(ClearHistoryAnswer);

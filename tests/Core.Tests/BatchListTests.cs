@@ -37,12 +37,22 @@ public sealed class BatchListTests : IDisposable
 
     private void AddVideo(int i) => _yt.Videos[Id(i)] = new VideoInfo(Id(i), $"Song {i}", 100, "Chan", null);
 
-    private void AddPlaylist(string id, int count, bool truncated = false)
+    private void AddPlaylist(string id, int count, bool truncated = false, int first = 1)
     {
-        for (var i = 1; i <= count; i++) AddVideo(i);
+        for (var i = first; i < first + count; i++) AddVideo(i);
         _yt.Playlists[id] = new PlaylistInfo(id, "Mix",
-            [.. Enumerable.Range(1, count).Select(i => new PlaylistEntry(Id(i), $"Song {i}", 100, null))], truncated);
+            [.. Enumerable.Range(first, count).Select(i => new PlaylistEntry(Id(i), $"Song {i}", 100, null))], truncated);
     }
+
+    /// <summary>Holds the info fetch of one video open until the returned gate is released.</summary>
+    private TaskCompletionSource HoldVideo(int i)
+    {
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _yt.OnGetVideo = id => id == Id(i) ? gate.Task : Task.CompletedTask;
+        return gate;
+    }
+
+    private static TaskCompletionSource NewGate() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     private async Task<SongItemViewModel> CommitAsync(string url, SongItemViewModel? row = null)
     {
@@ -339,5 +349,190 @@ public sealed class BatchListTests : IDisposable
     private static async Task WaitUntil(Func<bool> condition)
     {
         for (var i = 0; i < 100 && !condition(); i++) await Task.Delay(10);
+    }
+
+    // ----- Songs added from a playlist wait their turn to load, but already count as in the list -----
+
+    [Fact]
+    public async Task Songs_waiting_to_load_show_it_and_count_against_a_second_picker()
+    {
+        AddPlaylist("PL1", 3);
+        AddPlaylist("PL2", 3, first: 11);
+        var hold = HoldVideo(1);
+        _dialogs.Pick = p => p.Selected;
+        var first = CommitAsync(YouTubeLinks.PlaylistUrl("PL1"), _vm.Items[0]);
+
+        Assert.Equal([Id(1), Id(2), Id(3)], _vm.Items.Select(i => i.VideoId));
+        Assert.All(_vm.Items.Skip(1), r =>
+        {
+            Assert.Equal(SongState.Loading, r.State);
+            Assert.Equal("Waiting to load…", r.StatusText);
+        });
+        Assert.Equal(7, _vm.FreeSlots);
+
+        _vm.AddRowCommand.Execute(null);
+        await CommitAsync(YouTubeLinks.PlaylistUrl("PL2"), _vm.Items[3]);
+        Assert.Equal("3 of 7 selected", _dialogs.LastPicker!.LimitText);
+
+        hold.SetResult();
+        await first;
+        Assert.Equal(6, _vm.Items.Count(i => i.State == SongState.Ready));
+    }
+
+    [Fact]
+    public async Task Making_room_for_a_playlist_never_removes_songs_waiting_to_load()
+    {
+        AddPlaylist("PL1", 9);
+        AddPlaylist("PL2", 3, first: 21);
+        var hold = HoldVideo(1);
+        _dialogs.Pick = p => p.Selected;
+        var first = CommitAsync(YouTubeLinks.PlaylistUrl("PL1"), _vm.Items[0]);
+        _vm.AddRowCommand.Execute(null);
+
+        _dialogs.Pick = p => [.. p.Items.Select(i => i.Entry)];
+        await CommitAsync(YouTubeLinks.PlaylistUrl("PL2"), _vm.Items[9]);
+
+        Assert.Equal([.. Enumerable.Range(1, 9).Select(Id), Id(21)], _vm.Items.Select(i => i.VideoId));
+        hold.SetResult();
+        await first;
+        Assert.All(_vm.Items, i => Assert.Equal(SongState.Ready, i.State));
+    }
+
+    [Fact]
+    public async Task Pasting_a_song_that_is_waiting_to_load_highlights_it_instead()
+    {
+        AddPlaylist("PL1", 3);
+        var hold = HoldVideo(1);
+        _dialogs.Pick = p => p.Selected;
+        var first = CommitAsync(YouTubeLinks.PlaylistUrl("PL1"), _vm.Items[0]);
+        _vm.AddRowCommand.Execute(null);
+
+        var pasted = await CommitAsync(YouTubeLinks.WatchUrl(Id(3)), _vm.Items[3]);
+
+        Assert.Equal(SongState.Empty, pasted.State);
+        Assert.Equal("", pasted.Url);
+        Assert.True(_vm.Items[2].IsHighlighted);
+        hold.SetResult();
+        await first;
+    }
+
+    [Fact]
+    public async Task The_picker_marks_songs_waiting_to_load_as_already_in_the_list()
+    {
+        AddPlaylist("PL1", 3);
+        var hold = HoldVideo(1);
+        _dialogs.Pick = p => p.Selected;
+        var first = CommitAsync(YouTubeLinks.PlaylistUrl("PL1"), _vm.Items[0]);
+        _vm.AddRowCommand.Execute(null);
+
+        _dialogs.Pick = _ => null;
+        await CommitAsync(YouTubeLinks.PlaylistUrl("PL1"), _vm.Items[3]);
+
+        Assert.All(_dialogs.LastPicker!.Items, i =>
+        {
+            Assert.Equal("Already in the list", i.HistoryText);
+            Assert.False(i.IsChecked);
+        });
+        hold.SetResult();
+        await first;
+    }
+
+    [Fact]
+    public async Task A_song_removed_while_waiting_to_load_is_not_loaded()
+    {
+        AddPlaylist("PL1", 3);
+        var hold = HoldVideo(1);
+        var fetched = new List<string>();
+        var inner = _yt.OnGetVideo!;
+        _yt.OnGetVideo = id => { fetched.Add(id); return inner(id); };
+        _dialogs.Pick = p => p.Selected;
+        var first = CommitAsync(YouTubeLinks.PlaylistUrl("PL1"), _vm.Items[0]);
+
+        _vm.RemoveRowCommand.Execute(_vm.Items[1]);
+        hold.SetResult();
+        await first;
+
+        Assert.Equal([Id(1), Id(3)], fetched);
+        Assert.Equal([Id(1), Id(3)], _vm.Items.Select(i => i.VideoId));
+    }
+
+    // ----- Pickers that waited behind another dialog -----
+
+    private async Task RunTwoOverlappingPickersAsync(string secondPlaylist)
+    {
+        var gate1 = NewGate();
+        var gate2 = NewGate();
+        var gates = new Queue<TaskCompletionSource>([gate1, gate2]);
+        _dialogs.HoldPicker = _ => gates.Dequeue().Task;
+        _dialogs.Pick = p => p.Selected;
+        _vm.AddRowCommand.Execute(null);
+
+        var first = CommitAsync(YouTubeLinks.PlaylistUrl("PL1"), _vm.Items[0]);
+        var second = CommitAsync(YouTubeLinks.PlaylistUrl(secondPlaylist), _vm.Items[1]);
+        gate1.SetResult();
+        await first;
+        gate2.SetResult();
+        await second;
+    }
+
+    [Fact]
+    public async Task Two_overlapping_pickers_of_one_playlist_add_no_duplicates_and_stay_within_ten()
+    {
+        AddPlaylist("PL1", 12);
+
+        await RunTwoOverlappingPickersAsync("PL1");
+
+        Assert.Equal(10, _vm.Items.Count);
+        Assert.Equal([.. Enumerable.Range(1, 9).Select(Id)], _vm.Items.Where(i => i.VideoId is not null).Select(i => i.VideoId));
+        Assert.Equal(SongState.Empty, _vm.Items[9].State);
+    }
+
+    [Fact]
+    public async Task Two_overlapping_pickers_of_different_playlists_stay_within_ten()
+    {
+        AddPlaylist("PL1", 12);
+        AddPlaylist("PL2", 12, first: 31);
+
+        await RunTwoOverlappingPickersAsync("PL2");
+
+        Assert.Equal([.. Enumerable.Range(1, 9).Select(Id), Id(31)], _vm.Items.Select(i => i.VideoId));
+        Assert.All(_vm.Items, i => Assert.Equal(SongState.Ready, i.State));
+    }
+
+    [Fact]
+    public async Task A_picker_that_returns_more_than_the_free_slots_never_pushes_the_list_past_ten()
+    {
+        AddPlaylist("PL1", 12);
+        var row = await CommitAsync(YouTubeLinks.WatchUrl(Id(2)) + "&list=PL1");
+        _dialogs.Pick = p => [.. p.Items.Select(i => i.Entry)];
+
+        await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand<SongItemViewModel>)_vm.ChoosePlaylistSongsCommand)
+            .ExecuteAsync(row);
+
+        Assert.Equal([Id(2), Id(1), .. Enumerable.Range(3, 8).Select(Id)], _vm.Items.Select(i => i.VideoId));
+    }
+
+    // ----- Download all waits for songs that are still loading -----
+
+    [Fact]
+    public async Task Download_all_is_disabled_and_the_status_says_so_while_songs_load()
+    {
+        AddPlaylist("PL1", 3);
+        var hold = HoldVideo(2);
+        _dialogs.Pick = p => p.Selected;
+        var first = CommitAsync(YouTubeLinks.PlaylistUrl("PL1"), _vm.Items[0]);
+        var changed = 0;
+        _vm.DownloadAllCommand.CanExecuteChanged += (_, _) => changed++;
+
+        Assert.Equal(SongState.Ready, _vm.Items[0].State);
+        Assert.False(_vm.DownloadAllCommand.CanExecute(null));
+        Assert.Equal("Loading songs…", _vm.BatchStatusText);
+
+        hold.SetResult();
+        await first;
+
+        Assert.True(changed > 0);
+        Assert.True(_vm.DownloadAllCommand.CanExecute(null));
+        Assert.Equal("", _vm.BatchStatusText);
     }
 }

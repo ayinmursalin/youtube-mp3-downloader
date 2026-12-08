@@ -64,7 +64,7 @@ public sealed partial class SongRow : UserControl
 
     private async void PasteButton_Click(object sender, RoutedEventArgs e)
     {
-        if (Item is not { } item) return;
+        if (Item is not { State: not SongState.Loading } item) return;
         string text;
         try
         {
@@ -80,7 +80,7 @@ public sealed partial class SongRow : UserControl
             Batch?.ReportNothingToPaste();
             return;
         }
-        if (!ReferenceEquals(item, Item)) return;
+        if (!ReferenceEquals(item, Item) || item.State == SongState.Loading) return;
         item.Url = text;
         Commit();
     }
@@ -167,6 +167,9 @@ public sealed partial class SongRow : UserControl
     public static Visibility SongMode(SongState state) => IsLinkState(state) ? Visibility.Collapsed : Visibility.Visible;
 
     public static bool IsLoading(SongState state) => state == SongState.Loading;
+
+    /// <summary>A row that is loading (or waiting its turn to load) keeps its link until it's done.</summary>
+    public static bool CanPaste(bool busy, SongState state) => !busy && state != SongState.Loading;
 
     public static Visibility PlaceholderVisible(SongState state) =>
         state == SongState.Loading ? Visibility.Collapsed : Visibility.Visible;

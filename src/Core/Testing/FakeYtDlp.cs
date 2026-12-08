@@ -19,12 +19,16 @@ public sealed class FakeYtDlp : IYtDlp
 
     public UpdateResult NextUpdate { get; set; } = new(false, "yt-dlp is up to date");
 
-    public Task<VideoInfo> GetVideoAsync(string videoId, CancellationToken ct)
+    /// <summary>Awaited at the start of each video info fetch so a test can hold it open.</summary>
+    public Func<string, Task>? OnGetVideo { get; set; }
+
+    public async Task<VideoInfo> GetVideoAsync(string videoId, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
+        if (OnGetVideo is not null) await OnGetVideo(videoId).WaitAsync(ct);
         if (Failures.TryGetValue(videoId, out var message)) throw new YtDlpException(message);
         return Videos.TryGetValue(videoId, out var info)
-            ? Task.FromResult(info)
+            ? info
             : throw new YtDlpException("Video unavailable");
     }
 

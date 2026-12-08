@@ -17,6 +17,8 @@ public partial class BatchViewModel : ObservableObject, IDisposable
     private const string EmptyHint = "Paste a link to start. Add up to 10 songs or pick from a playlist.";
     private const string BusyPlaylistText =
         "Playlist not opened: songs are downloading. Press Enter to try again when they finish.";
+    private const string WaitingToLoadText = "Waiting to load…";
+    private const string LoadingSongsText = "Loading songs…";
 
     private readonly IYtDlp _ytDlp;
     private readonly IDownloadHistory _history;
@@ -238,7 +240,10 @@ public partial class BatchViewModel : ObservableObject, IDisposable
     private static bool IsRunnable(SongItemViewModel row) =>
         row.State is SongState.Ready or SongState.Failed or SongState.Cancelled;
 
-    private bool CanDownload() => !IsBusy && !IsUpdating && Items.Any(IsRunnable);
+    /// <summary>Not while songs are still loading: they would be left out of the batch.</summary>
+    private bool CanDownload() => !IsBusy && !IsUpdating && !IsLoadingSongs && Items.Any(IsRunnable);
+
+    private bool IsLoadingSongs => Items.Any(i => i.State == SongState.Loading);
     private bool CanCancel() => IsBusy;
 
     private bool CanAdd() => !IsBusy && CanAddRow;
@@ -278,8 +283,9 @@ public partial class BatchViewModel : ObservableObject, IDisposable
             var info = await _ytDlp.GetPlaylistAsync(playlistId, PlaylistLimit, ct);
             if (IsBusy) return; // a batch started meanwhile: the list stays locked
             var selection = await PickAsync(info, MaxSongs - InUse().Count(), InUse().ToList());
-            if (selection is { Count: > 0 } && !IsBusy)
-                await AddSongsAfterAsync(row, selection, ct);
+            if (selection is null || IsBusy) return;
+            var fitting = StillFitting(selection, exclude: null);
+            if (fitting.Count > 0) await AddSongsAfterAsync(row, fitting, ct);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
@@ -504,19 +510,21 @@ public partial class BatchViewModel : ObservableObject, IDisposable
             }
             var others = InUse().Where(i => !ReferenceEquals(i, item)).ToList();
             var selection = await PickAsync(info, MaxSongs - others.Count, others);
-            if (selection is not { Count: > 0 })
-            {
-                item.Clear();
-                return;
-            }
-            if (IsBusy)
+            if (selection is { Count: > 0 } && IsBusy)
             {
                 item.MarkLoadFailed(BusyPlaylistText);
                 return;
             }
+            var fitting = selection is null ? [] : StillFitting(selection, exclude: item);
+            if (fitting.Count == 0)
+            {
+                item.Clear();
+                return;
+            }
 
-            item.Url = YouTubeLinks.WatchUrl(selection[0].VideoId);
-            await AddSongsAfterAsync(item, selection.Skip(1).ToList(), ct, loadAnchor: true);
+            item.Url = YouTubeLinks.WatchUrl(fitting[0].VideoId);
+            item.VideoId = fitting[0].VideoId;
+            await AddSongsAfterAsync(item, fitting.Skip(1).ToList(), ct, loadAnchor: true);
         }
         catch (OperationCanceledException)
         {
@@ -536,29 +544,49 @@ public partial class BatchViewModel : ObservableObject, IDisposable
         return _dialogs.PickPlaylistSongsAsync(new PlaylistPickerViewModel(info, freeSlots, _history, ids, _fileExists));
     }
 
-    /// <summary>Inserts one row per song after the anchor, then loads them one after another.</summary>
+    /// <summary>
+    /// A picker may have waited behind another dialog while the list changed: drops songs that are in the
+    /// list by now (and repeats), and trims to the slots free now. <paramref name="exclude"/> is the row
+    /// that takes the first song, if any.
+    /// </summary>
+    private List<PlaylistEntry> StillFitting(IReadOnlyList<PlaylistEntry> selection, SongItemViewModel? exclude)
+    {
+        var others = InUse().Where(i => !ReferenceEquals(i, exclude)).ToList();
+        var seen = others.Select(i => i.VideoId).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        return [.. selection.Where(e => seen.Add(e.VideoId)).Take(Math.Max(0, MaxSongs - others.Count))];
+    }
+
+    /// <summary>
+    /// Inserts one row per song after the anchor (never past <see cref="MaxSongs"/> rows), then loads them one
+    /// after another. Until its turn a row shows "Waiting to load…" and already counts as in the list.
+    /// </summary>
     private async Task AddSongsAfterAsync(
-        SongItemViewModel anchor, IReadOnlyList<PlaylistEntry> songs, CancellationToken ct, bool loadAnchor = false)
+        SongItemViewModel anchor, List<PlaylistEntry> songs, CancellationToken ct, bool loadAnchor = false)
     {
         MakeRoomFor(songs.Count, anchor);
 
         var rows = new List<SongItemViewModel>();
         if (loadAnchor) rows.Add(anchor);
         var at = Items.IndexOf(anchor) + 1;
-        foreach (var song in songs)
+        foreach (var song in songs.Take(Math.Max(0, MaxSongs - Items.Count)))
         {
             var row = CreateRow();
             row.Url = YouTubeLinks.WatchUrl(song.VideoId);
+            row.VideoId = song.VideoId;
+            row.MarkLoading(WaitingToLoadText);
             Items.Insert(at++, row);
             rows.Add(row);
         }
         Recount();
 
         foreach (var row in rows)
+        {
+            if (!Items.Contains(row)) continue; // removed while it waited
             await row.LoadAsync(ct);
+        }
     }
 
-    /// <summary>Drops spare empty rows so the inserted songs fit within the maximum.</summary>
+    /// <summary>Drops spare empty rows so the inserted songs fit within the maximum; rows waiting to load are not spare.</summary>
     private void MakeRoomFor(int count, SongItemViewModel keep)
     {
         while (Items.Count + count > MaxSongs)
@@ -618,7 +646,16 @@ public partial class BatchViewModel : ObservableObject, IDisposable
         HasFinished = Items.Any(i => i.State == SongState.Saved);
         HintText = FreeSlots == MaxSongs ? EmptyHint : null;
         CanAddRow = Items.Count < MaxSongs;
+        ShowLoadingStatus();
         AddRowCommand.NotifyCanExecuteChanged();
         DownloadAllCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>Says why Download all waits while songs load; the batch and the updater own the line otherwise.</summary>
+    private void ShowLoadingStatus()
+    {
+        if (IsBusy || IsUpdating) return;
+        if (IsLoadingSongs) BatchStatusText = LoadingSongsText;
+        else if (BatchStatusText == LoadingSongsText) BatchStatusText = "";
     }
 }

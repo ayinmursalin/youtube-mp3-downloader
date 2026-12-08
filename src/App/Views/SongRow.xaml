@@ -87,11 +87,12 @@
                 <TextBox x:Name="UrlBox" InputScope="Url" PlaceholderText="Paste a YouTube link"
                          Text="{x:Bind Item.Url, Mode=OneWay}"
                          IsEnabled="{x:Bind views:SongRow.Not(Batch.IsBusy), Mode=OneWay}"
+                         IsReadOnly="{x:Bind views:SongRow.IsLoading(Item.State), Mode=OneWay}"
                          TextChanged="UrlBox_TextChanged" KeyDown="UrlBox_KeyDown"
                          AutomationProperties.Name="YouTube link"
                          AutomationProperties.AutomationId="RowUrlBox" />
                 <Button Grid.Column="1" Click="PasteButton_Click"
-                        IsEnabled="{x:Bind views:SongRow.Not(Batch.IsBusy), Mode=OneWay}"
+                        IsEnabled="{x:Bind views:SongRow.CanPaste(Batch.IsBusy, Item.State), Mode=OneWay}"
                         AutomationProperties.Name="Paste link"
                         AutomationProperties.AutomationId="RowPasteButton"
                         ToolTipService.ToolTip="Paste a link from the clipboard">
