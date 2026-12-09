@@ -2,7 +2,7 @@
 ; Build with installer\build-installer.ps1, which passes /DAppVersion=<x.y.z>.
 
 #ifndef AppVersion
-  #define AppVersion "1.0.1"
+  #define AppVersion "1.0.0"
 #endif
 
 #define AppName "YouTube MP3 Downloader"
